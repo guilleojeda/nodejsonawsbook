@@ -29,7 +29,7 @@ The chapter folders capture different stages of the walkthrough. A local-only li
 
 The chapter snapshots are snippets, not separate npm projects. The baseline and Chapter 13 folders contain complete npm projects. When committing a rebuilt Chapter 13 sample, commit its application, tracing and metrics sources, Dockerfile, package manifests and lockfile, and test scripts together. Follow the book's incremental edits when building the main walkthrough yourself.
 
-Chapter 2 is the starting point for the Chapter 5 deployment path and keeps the initial pool code unchanged. Starting with Chapter 5, each deployment app attaches an idle pool error listener that logs the PostgreSQL error code and lets the pool discard the failed client. The listener does not replace the startup failure handling in Chapter 13.
+Chapter 2 is the starting point for the Chapter 5 deployment path and keeps the initial pool code unchanged. The runnable container baseline already includes the listener we add in Chapter 5. If you're using that baseline, keep the listener you have. The pool discards the broken connection and the app logs the error code. A failed startup check in Chapter 13 can still stop the app.
 
 This repository is MIT-licensed. When redistributing a substantial copy, including a separately copied application directory, carry the root `LICENSE` file and its copyright and permission notice with it.
 
@@ -76,7 +76,7 @@ npm ci
 npm test
 ```
 
-Chapter 13 checks the deployment pool listener, custom metric payloads and that publishing failures remain non-fatal. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
+Chapter 13 checks how the app handles an idle database disconnect, what it sends to CloudWatch and whether it keeps running when a metric fails to publish. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
 
 ## Building Chapter 13 for Aurora
 
@@ -107,7 +107,7 @@ Run an ADOT Collector with the app and configure the OTLP endpoint and X-Ray tas
 
 The manual walkthrough and the Chapter 13 app intentionally record different custom metrics. The manual walkthrough records `GET /data` metrics, while the Chapter 13 app records both `GET /data` and `POST /data`, including a failed POST as `ErrorCount`. Keep that difference in mind when comparing the two runs. The `Environment` and `Service` dimensions identify the series, not the CloudFormation stack. Keep one Appendix A copy active during monitoring drills, or give each active copy a distinct dimension value and use the same value in its CloudWatch queries.
 
-For a direct ALB trace, use the origin hostname with a temporary `curl --connect-to` mapping on the read request. For a CloudFront write, use the public viewer URL with normal DNS and no mapping. An ALB-only write uses its normal ALB URL.
+To trace a direct ALB read over HTTP, use the ALB DNS name. For a direct HTTPS read, use the certificate hostname with the book's `curl --connect-to` mapping. For a CloudFront write, use the public viewer URL with normal DNS and no mapping. An ALB-only write uses its normal ALB URL.
 
 The Chapter 13 image starts Node directly with `tracing.js` preloaded, so the Node process receives the container's `SIGTERM` and can flush queued traces before exiting. When adding tracing to the app carried forward from Chapter 4, change its Dockerfile command to `CMD ["node", "-r", "./tracing.js", "app.js"]` too. The package's `npm start` command remains available for local use.
 
@@ -132,7 +132,7 @@ The Chapter 3 installer snippets include post-install shell setup. On Linux and 
 
 Replace every named placeholder in the IAM policies and buildspec with the resources created for your walkthrough. CloudWatch log-group names are case-sensitive. Use the exact log-group ARN; where the policy appends `:log-stream:*`, start from the ARN without a trailing `:*`. For `YOUR_DOCKERHUB_SECRET_ARN`, use the full Secrets Manager ARN, including its generated suffix. Keep the database-secret read grant alongside the scoped task execution policy.
 
-The buildspec keeps its existing tag scheme and uses `CODEBUILD_RESOLVED_SOURCE_VERSION`, which is the source commit SHA. A SHA identifies the source revision, not the bytes produced by a rebuild. The default ECR repository is mutable, so a repeated build can move that tag. Compare the image digest from ECR with the digest reported by ECS before treating a deployment as the same image. The Appendix A bootstrap commands use their existing timestamp tag and should be passed to the `ImageTag` parameter unchanged.
+Our first pipeline run may rebuild the commit we just tested in CodeBuild. The buildspec tags both images with the commit SHA from `CODEBUILD_RESOLVED_SOURCE_VERSION`. A mutable ECR tag can move to a different image on the second push. An immutable repository can reject that push. Compare the digest from the pipeline build with the digest running in ECS. For the initial Appendix A deployment, set `ImageTag` to the timestamped tag you pushed with the stack's output commands.
 
 The first Chapter 11 policy is deliberately broad so the book can explain the correction. Use the scoped replacement for the completed walkthrough. Never put AWS credentials, database passwords or Docker Hub tokens into these files, an image or Git.
 
