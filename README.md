@@ -2,12 +2,12 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.11.07`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.11.07) with the final manuscript. It uses Node.js 26 LTS and follows the dedicated-VPC walkthrough. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.20`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20) with the corrected manuscript. It uses Node.js 26 LTS and follows the dedicated-VPC walkthrough. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.11.07
+git checkout v2026.12.20
 ```
 
 ## Examples and chapter progression
@@ -28,6 +28,8 @@ The chapter folders capture different stages of the walkthrough. A local-only li
 | `codeSamples/complete-cloudformation-template.yaml` | Appendix A's infrastructure template, bootstrap commands and outputs. |
 
 The chapter snapshots are snippets, not separate npm projects. The baseline and Chapter 13 folders contain complete npm projects. When committing a rebuilt Chapter 13 sample, commit its application, tracing and metrics sources, Dockerfile, package manifests and lockfile, and test scripts together. Follow the book's incremental edits when building the main walkthrough yourself.
+
+Chapter 2 is the starting point for the Chapter 5 deployment path and keeps the initial pool code unchanged. Starting with Chapter 5, each deployment app attaches an idle pool error listener that logs the PostgreSQL error code and lets the pool discard the failed client. The listener does not replace the startup failure handling in Chapter 13.
 
 This repository is MIT-licensed. When redistributing a substantial copy, including a separately copied application directory, carry the root `LICENSE` file and its copyright and permission notice with it.
 
@@ -52,6 +54,8 @@ The checked-in deployment Dockerfiles set `NODE_ENV=production` after installing
 
 In Chapter 2, the app runs on your computer, so it connects through a PostgreSQL host port. In Chapter 4, the app and database share a Docker network. Leave the PostgreSQL port unpublished there; the app still uses port 5432 inside the network, and you can run `psql` with `docker compose exec`. Copy the baseline Compose file to your app directory as `docker-compose.yml`. To follow the environment-file variant, copy `docker-compose.env.yml` in its place and use `.env.example` to create a local `.env`.
 
+Both Compose files are complete documents. If you replace only the app service in an existing file, copy from the indented `app:` line through its `restart` line and keep the existing `postgres` and `volumes` sections. Do not paste another top-level `services:` key into that file.
+
 ## Local checks
 
 From the repository root:
@@ -72,11 +76,13 @@ npm ci
 npm test
 ```
 
-Chapter 13 also checks custom metric payloads and that publishing failures remain non-fatal. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
+Chapter 13 checks the deployment pool listener, custom metric payloads and that publishing failures remain non-fatal. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
 
 ## Building Chapter 13 for Aurora
 
 The image needs the public Amazon RDS CA bundle at `certs/global-bundle.pem`. This companion checkout intentionally ignores the locally downloaded bundle so a local build does not stage generated build material. If you copy the Chapter 13 app into a separate application repository, its app-root `.gitignore` leaves this public bundle trackable; commit it there so the Chapter 12 pipeline includes it. It contains no database password or private key. Never replace it with a private key or disable certificate verification. Appendix A's output commands download the bundle into their build directory too.
+
+When the bundle is already tracked in the application repository, `git diff --cached --name-only` shows only files changed by the current edit. Confirm the bundle separately with `git ls-files --error-unmatch -- certs/global-bundle.pem` and make sure it remains in the Docker build context.
 
 The Chapter 5 app login can read and insert rows in the table you created, which also has a `created_at` column. If you use that login, replace the entire startup `await pool.query(...)` block inside `initializeDatabase()` in `CodeByChapters/Chapter13/app.js` with this before running `docker build`:
 
@@ -97,7 +103,11 @@ docker build --platform linux/amd64 -t simpleawsnodejsapp .
 
 Use the task settings in the book or Appendix A: `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASS`, `DB_PORT`, `PGSSLMODE=verify-full`, and `NODE_EXTRA_CA_CERTS=/app/certs/global-bundle.pem`. Supply the password through the configured Secrets Manager reference. The writer hostname must remain the TLS verification target.
 
-Run an ADOT Collector with the app and configure the OTLP endpoint and X-Ray task-role permissions as the book shows. The repository's local smoke check does not establish that traces reached AWS.
+Run an ADOT Collector with the app and configure the OTLP endpoint and X-Ray task-role permissions as the book shows. Before looking for traces, match the console Region to the collector export Region and the task's `AWS_REGION`. The Appendix A lab uses `us-east-1`. The repository's local smoke check does not establish that traces reached AWS.
+
+The manual walkthrough and the Chapter 13 app intentionally record different custom metrics. The manual walkthrough records `GET /data` metrics, while the Chapter 13 app records both `GET /data` and `POST /data`, including a failed POST as `ErrorCount`. Keep that difference in mind when comparing the two runs. The `Environment` and `Service` dimensions identify the series, not the CloudFormation stack. Keep one Appendix A copy active during monitoring drills, or give each active copy a distinct dimension value and use the same value in its CloudWatch queries.
+
+For a direct ALB trace, use the origin hostname with a temporary `curl --connect-to` mapping on the read request. For a CloudFront write, use the public viewer URL with normal DNS and no mapping. An ALB-only write uses its normal ALB URL.
 
 The Chapter 13 image starts Node directly with `tracing.js` preloaded, so the Node process receives the container's `SIGTERM` and can flush queued traces before exiting. When adding tracing to the app carried forward from Chapter 4, change its Dockerfile command to `CMD ["node", "-r", "./tracing.js", "app.js"]` too. The package's `npm start` command remains available for local use.
 
@@ -122,10 +132,12 @@ The Chapter 3 installer snippets include post-install shell setup. On Linux and 
 
 Replace every named placeholder in the IAM policies and buildspec with the resources created for your walkthrough. CloudWatch log-group names are case-sensitive. Use the exact log-group ARN; where the policy appends `:log-stream:*`, start from the ARN without a trailing `:*`. For `YOUR_DOCKERHUB_SECRET_ARN`, use the full Secrets Manager ARN, including its generated suffix. Keep the database-secret read grant alongside the scoped task execution policy.
 
+The buildspec keeps its existing tag scheme and uses `CODEBUILD_RESOLVED_SOURCE_VERSION`, which is the source commit SHA. A SHA identifies the source revision, not the bytes produced by a rebuild. The default ECR repository is mutable, so a repeated build can move that tag. Compare the image digest from ECR with the digest reported by ECS before treating a deployment as the same image. The Appendix A bootstrap commands use their existing timestamp tag and should be passed to the `ImageTag` parameter unchanged.
+
 The first Chapter 11 policy is deliberately broad so the book can explain the correction. Use the scoped replacement for the completed walkthrough. Never put AWS credentials, database passwords or Docker Hub tokens into these files, an image or Git.
 
 For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources and run the generated image-push commands from `CodeByChapters/Chapter13`. Then update `ImageTag` to the pushed tag and `ServiceDesiredCount` to `2`. Wait for the two targets to become healthy, then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
 
 ## Errata and edition notes
 
-Use this repository's Issues tab for corrections and errata. Release `v2026.11.07` adds downloadable walkthrough examples, serializes first-start database initialization, scopes CodeBuild to the exact Docker Hub secret, uses the ECS service-linked role for scaling, narrows the initial ALB ingress to a required client CIDR, and keeps malformed-JSON responses from exposing Express internals in deployment images.
+Use this repository's Issues tab for corrections and errata. Release `v2026.12.20` adds the deployment pool error listener and focused regression check, keeps the Chapter 2 baseline for comparison, documents the custom metric and image digest differences, and retains the existing build tag schemes. It also includes the earlier downloadable walkthrough examples, serialized first-start database initialization, scoped CodeBuild access to the exact Docker Hub secret, ECS service-linked scaling role, required client CIDR for initial ALB ingress, and safe malformed-JSON responses in deployment images.

@@ -11,8 +11,9 @@
   "scripts": {
     "start": "node -r ./tracing.js app.js",
     "smoke": "node scripts/smoke-test.js --preload=./tracing.js",
+    "pool:test": "node scripts/pool-error-listener-test.js",
     "metrics:test": "node scripts/metrics-test.js",
-    "test": "npm run metrics:test && npm run smoke"
+    "test": "npm run pool:test && npm run metrics:test && npm run smoke"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.0.0",

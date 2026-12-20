@@ -10,6 +10,9 @@ const pool = new Pool({
   password: process.env.DB_PASS || 'veryverysecret',
   port: parseInt(process.env.DB_PORT || '5432', 10),
 });
+pool.on('error', (err) => {
+  console.error('Idle database connection lost', err.code);
+});
 
 app.use(bodyParser.json());
 

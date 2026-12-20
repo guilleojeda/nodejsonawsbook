@@ -29,8 +29,8 @@ Parameters:
     MaxValue: 10
   ImageTag:
     Description: >-
-      Container image tag to deploy. Use a unique tag, such
-      as a commit SHA, after pushing the image.
+      Image tag to deploy. Use the bootstrap tag from the
+      output commands or the commit SHA from CodeBuild.
     Type: String
     Default: bootstrap
   AllowedClientCidr:
