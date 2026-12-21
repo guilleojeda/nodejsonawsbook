@@ -34,9 +34,11 @@ Write down the time for each event you actually see.
 - Did a scaling activity name our target tracking policy and request a change from 2 to 3? Did it succeed? Check its cause and status. A stopped task being replaced would leave the desired count at 2.
 - When did the extra task start? When did the target become healthy? Check its private IP against the registered target. How much of the six minutes was left by then?
 
-If there's no matching activity, you haven't seen the policy add a task. Look at the data points, policy, suspension flags, bounds and event history. Record what you found and stop there.
+If there's no matching activity, you haven't seen the policy add a task. Look at the data points, policy, suspension flags, bounds and event history. Record what you saw and go straight to [Put it back](#put-it-back-even-if-the-count-never-changed).
 
-Here's the catch. How much of that work did the third task take off the first two? None! We started the processes inside the original tasks. A load balancer can't move them. We've tested a scaling decision and measured the wait for capacity. We'd need a separate test with real requests to find out how many customers got their answers in time.
+If the policy did add a task, how long did we wait for it? Did it become healthy before we stopped? If it didn't, leave the time to healthy open.
+
+Here's the catch. How much of that work did the third task take off the first two? None! We started the processes inside the original tasks. A load balancer can't move them. We'd need a separate test with real requests to find out how many customers got their answers in time.
 
 ## Put it back, even if the count never changed
 

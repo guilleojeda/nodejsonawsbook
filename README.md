@@ -2,13 +2,15 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.21.1`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.1) with the corrected manuscript. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.21.2`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.2) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.21.1
+git checkout v2026.12.21.2
 ```
+
+Check the [corrections for your edition](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) before you start. That page stays current even after you download the code.
 
 Prefer a ZIP? Download **Source code (zip)** from the release above and extract it. If you just need one file, open its link and download the raw file.
 
@@ -93,7 +95,7 @@ npm ci
 npm test
 ```
 
-The smoke check starts the app on a temporary local port and expects HTTP 200 with the body `OK` from `/health`. Database operations need the database, user and table set up in Chapter 2. For the container-ready baseline, set `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASS` and `DB_PORT` for the database reachable from the container, as shown in Chapter 4.
+The smoke check starts the app on a temporary local port and expects HTTP 200 with the body `OK` from `/health`. Both projects use the port their own app opened. The smoke checks leave your database settings out of that process, even if you exported them earlier. So what did we learn about the database? Nothing yet! To check it, use the write and read in the book with the database, user and table you set up. For the container-ready baseline, set `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASS` and `DB_PORT` for the database reachable from the container, as shown in Chapter 4.
 
 The app you build by hand keeps npm's deliberate placeholder test. Use the curl checks in the book for that app. Do not add a test gate that prevents the intentionally broken revision from reaching the ECS exercise.
 
@@ -167,6 +169,10 @@ Appendix A is separate: its CloudFormation template creates and owns another VPC
 
 The Chapter 3 installer snippets include post-install shell setup. On Linux and macOS, the current-user AWS CLI installer puts its executable in `${XDG_BIN_HOME:-$HOME/.local/bin}`. Add that directory to the current shell's `PATH` and keep the setting in the appropriate shell startup file, as the snippets explain. If you chose a custom `XDG_BIN_HOME`, preserve that setting before the `PATH` line too. On Windows, close and reopen the terminal after installation before checking the version. Confirm which executable runs and that `aws --version` starts with `aws-cli/2` before configuring credentials.
 
+Using IAM Identity Center? Follow Chapter 3's `aws configure sso --profile simpleaws` setup and sign in with `aws sso login --profile simpleaws`. For the standalone IAM user with MFA, check for CLI **2.32.0 or newer** and the permissions in [AWS's browser sign-in instructions](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). Run `aws login --profile simpleaws` with that user. No browser in your shell? Use `aws login --profile simpleaws --remote` and follow the prompts. You don't need to create an access key.
+
+Use your own profile name and select `us-east-1`. Run `export AWS_PROFILE=simpleaws`, `aws sts get-caller-identity` and `aws configure list`. Check the account, principal and Region. When the session expires, repeat the sign-in command for your route. After cleanup, use `aws logout --profile simpleaws` for the standalone login.
+
 Replace every named placeholder in the IAM policies and buildspec with the resources created for your walkthrough. CloudWatch log-group names are case-sensitive. Use the exact log-group ARN; where the policy appends `:log-stream:*`, start from the ARN without a trailing `:*`. For `YOUR_DOCKERHUB_SECRET_ARN`, use the full Secrets Manager ARN, including its generated suffix. Keep the database-secret read grant alongside the scoped task execution policy.
 
 Our first pipeline run may rebuild the commit we just tested in CodeBuild. The buildspec tags both images with the commit SHA from `CODEBUILD_RESOLVED_SOURCE_VERSION`. A mutable ECR tag can move to a different image on the second push. An immutable repository can reject that push. Compare the digest from the pipeline build with the digest running in ECS. If the tag points to an image index, use the [image index check](CodeByChapters/Chapter13/dependencies.md#verify-an-image-index) before you reuse it. For the initial Appendix A deployment, set `ImageTag` to the timestamped tag you pushed with the stack's output commands.
@@ -189,4 +195,4 @@ For a comparison, use that exact tag for `ImageTag`, set `ServiceDesiredCount` t
 
 ## Errata and edition notes
 
-Use this repository's Issues tab for corrections and errata. Release `v2026.12.21.1` stops the Appendix A commands on a failed push, separates comparison from migration, and explains how to match an ECR image index to the image running in ECS. It also adds the optional scaling exercise and keeps the Dockerfile, YAML and npm examples in sync with the book. Readers with the [previous edition](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21) can still download its original files.
+See the [edition index](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for corrections, including ones we've already fixed. If something else doesn't work, [open an issue](https://github.com/guilleojeda/nodejsonawsbook/issues) with the tag, chapter, step and what you saw. Leave out credentials, account details and private data. You can still [download the preceding release](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.1).

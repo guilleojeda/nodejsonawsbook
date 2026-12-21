@@ -4,7 +4,6 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const appDir = path.resolve(__dirname, '..');
-const port = process.env.SMOKE_PORT || '0';
 const preloadArg = process.argv.find((arg) => arg.startsWith('--preload='));
 const nodeArgs = [];
 
@@ -13,6 +12,20 @@ if (preloadArg) {
 }
 
 nodeArgs.push('app.js');
+
+// This is a health check, not a database integration test. Keep the child
+// environment local so exported database settings cannot turn it into one.
+function smokeEnvironment() {
+  const env = {
+    PORT: '0',
+    OTEL_SERVICE_NAME: 'SimpleAWSNodejsApp',
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:4317',
+  };
+  if (process.env.PATH) {
+    env.PATH = process.env.PATH;
+  }
+  return env;
+}
 
 function requestHealth(targetPort) {
   return new Promise((resolve, reject) => {
@@ -37,13 +50,7 @@ function requestHealth(targetPort) {
 async function main() {
   const child = spawn(process.execPath, nodeArgs, {
     cwd: appDir,
-    env: {
-      ...process.env,
-      PORT: port,
-      OTEL_SERVICE_NAME: process.env.OTEL_SERVICE_NAME || 'SimpleAWSNodejsApp',
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
-        process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || 'http://127.0.0.1:4317',
-    },
+    env: smokeEnvironment(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -63,13 +70,16 @@ async function main() {
 
       try {
         const reportedPort = output.match(/Server is listening on port (\d+)/);
-        const targetPort = Number(port) || Number(reportedPort && reportedPort[1]);
+        const targetPort = Number(reportedPort && reportedPort[1]);
         if (!targetPort) {
           await delay(250);
           continue;
         }
 
         const response = await requestHealth(targetPort);
+        if (child.exitCode !== null) {
+          throw new Error(`App exited before the health response with code ${child.exitCode}.\n${output}`);
+        }
         if (response.statusCode === 200 && response.body.trim() === 'OK') {
           console.log('Smoke test passed: /health returned HTTP 200 OK.');
           return;

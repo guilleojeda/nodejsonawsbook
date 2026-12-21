@@ -4,8 +4,17 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const appDir = path.resolve(__dirname, '..');
-const port = process.env.SMOKE_PORT || '0';
 const nodeArgs = ['app.js'];
+
+// This is a health check, not a database integration test. Keep the child
+// environment local so exported database settings cannot turn it into one.
+function smokeEnvironment() {
+  const env = { PORT: '0' };
+  if (process.env.PATH) {
+    env.PATH = process.env.PATH;
+  }
+  return env;
+}
 
 function requestHealth(targetPort) {
   return new Promise((resolve, reject) => {
@@ -30,7 +39,7 @@ function requestHealth(targetPort) {
 async function main() {
   const child = spawn(process.execPath, nodeArgs, {
     cwd: appDir,
-    env: { ...process.env, PORT: port },
+    env: smokeEnvironment(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -50,13 +59,16 @@ async function main() {
 
       try {
         const reportedPort = output.match(/Server is listening on port (\d+)/);
-        const targetPort = Number(port) || Number(reportedPort && reportedPort[1]);
+        const targetPort = Number(reportedPort && reportedPort[1]);
         if (!targetPort) {
           await delay(250);
           continue;
         }
 
         const response = await requestHealth(targetPort);
+        if (child.exitCode !== null) {
+          throw new Error(`App exited before the health response with code ${child.exitCode}.\n${output}`);
+        }
         if (response.statusCode === 200 && response.body.trim() === 'OK') {
           console.log('Smoke test passed: /health returned HTTP 200 OK.');
           return;
