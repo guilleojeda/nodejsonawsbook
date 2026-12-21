@@ -1,12 +1,12 @@
 # Switching to the Appendix A environment
 
-This is an advanced reference for readers who deliberately want to compare the Appendix A application with the manual application, run an isolated second copy, or migrate the manual application's data and route. It is not part of the Chapter 9 bucket exercise or the fresh Appendix A setup.
+The Appendix A stack creates its own VPC, load balancer, ECS service and database. It doesn't take over the app you built by hand. Which job are you here to do?
 
-Appendix A creates a separate stack with its own VPC and database. You can keep using the manual resources. If you switch, create the stack with `ServiceDesiredCount` set to `0`. Prepare its ALB before starting tasks or copying data. In your copy of the template, adapt `SimpleAWSNodejsAppLBSG` for the origin port and sources you need. Carry over any CloudFront prefix-list restriction and origin-header condition. Keep the default denial if you used one. If you use an origin header, keep the header name and value private.
+- **Keeping the manual app?** Go straight to Chapter 10.
+- **Just comparing?** Follow the six steps in Appendix A. Check health and a write followed by a read through the new stack's own ALB. Stop there. Leave the original writers, DNS and distribution alone. Clean up the extra stack when you're done.
+- **Moving the existing app?** Read the rest of this guide first. Start the new stack at zero tasks and prepare its listener before continuing with the write gates.
 
-## Decide which path you are taking
-
-You can keep the manual application and continue with Chapter 10, run Appendix A as an isolated second environment, or deliberately migrate data and the client route. The Appendix A stack does not adopt the manual VPC, ECS service, load balancer, database, or rows. Treat the environments as separate until the checks below prove otherwise.
+## Moving the existing app
 
 The phases have these minimum gates:
 
@@ -18,6 +18,8 @@ The phases have these minimum gates:
 Read the whole runbook before beginning the switch. Keep both write gates through route verification and any rollback.
 
 ## Prepare the replacement environment
+
+If you switch, create the stack with `ServiceDesiredCount` set to `0`. Prepare its ALB before starting tasks or copying data. In your copy of the template, adapt `SimpleAWSNodejsAppLBSG` for the origin port and sources you need. Carry over any CloudFront prefix-list restriction and origin-header condition. Keep the default denial if you used one. If you use an origin header, keep the header name and value private.
 
 Before starting tasks, put a POST write gate on every replacement listener that can forward to the app. Match POST ahead of the forwarding rules and return HTTP 503 with content type `text/plain` and the fixed body `Writes paused during cutover`. Use that same status and body for all gates in this cutover. If you restrict CloudFront origin access, keep the prefix-list restriction in the security group and require the origin custom header on the normal forwarding rule. Keep a default denial for unmatched requests.
 
@@ -45,7 +47,7 @@ Let in-flight writes finish before the final copy. If you need to drain the old 
 
 If you want to keep the old data, both databases stay private. Both VPCs use `10.0.0.0/16`, so they cannot be peered. Set up a temporary client in each VPC as in Chapter 5. Allow each client's security group to reach only its own database on TCP 5432. Use PostgreSQL 16 on both clusters and both clients for this exercise. If you use a different major, match all four versions or test a supported cross-major migration separately.
 
-For the commands below, set `PGHOST`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and `PGSSLROOTCERT` on each host for its own writer endpoint, admin login, and verified TLS settings.
+For the commands below, set `PGHOST`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and `PGSSLROOTCERT` on each host for its own writer endpoint, admin login, and verified TLS settings. The manual walkthrough uses the `SimpleAWSDB` database and the Appendix A template creates `SimpleAWS`. In `psql` on each host, run `SELECT current_database(), current_user;` and verify the database and user before copying.
 
 In the replacement database, use the Chapter 5 CREATE TABLE statement to create the empty `public.data` table, including `created_at` and its `SERIAL` id. Do this before starting the replacement tasks if you have not started them yet. If the Appendix A app already created an empty table, add `created_at` with `TIMESTAMP DEFAULT CURRENT_TIMESTAMP` before importing. If the table contains data you want to keep, stop here and plan how to merge it.
 

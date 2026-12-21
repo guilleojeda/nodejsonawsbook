@@ -759,5 +759,6 @@ Outputs:
       docker tag "simpleawsnodejsapp:$IMAGE_TAG" \
         "$REPOSITORY_URI:$IMAGE_TAG"
       docker push "$REPOSITORY_URI:$IMAGE_TAG"
+      printf '%s\n' "$IMAGE_TAG"
       # After pushing, update the stack parameters:
       # ImageTag=$IMAGE_TAG and ServiceDesiredCount=2.

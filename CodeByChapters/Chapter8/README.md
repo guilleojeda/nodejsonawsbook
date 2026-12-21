@@ -8,9 +8,9 @@ For the requests in the exercise, the default would do the same job. The explici
 
 ## Invalidating one file from Node.js
 
-Use this only if you want to try the SDK in place of the console invalidation. Check the account, distribution ID and [invalidation pricing](https://aws.amazon.com/cloudfront/pricing/) first. Run it as the operator with a temporary AWS CLI session. Leave your ECS roles and application dependencies alone. Allow `cloudfront:CreateInvalidation` and `cloudfront:GetInvalidation` on the practice distribution, using `arn:aws:cloudfront::ACCOUNT_ID:distribution/DISTRIBUTION_ID` in the standard AWS partition.
+Use the [invalidation script](invalidate.js) only if you want to try the SDK in place of the console invalidation. Check the account, distribution ID and [invalidation pricing](https://aws.amazon.com/cloudfront/pricing/) first. Run it as the operator with a temporary AWS CLI session. Leave your ECS roles and application dependencies alone. Allow `cloudfront:CreateInvalidation` and `cloudfront:GetInvalidation` on the practice distribution, using `arn:aws:cloudfront::ACCOUNT_ID:distribution/DISTRIBUTION_ID` in the standard AWS partition.
 
-From the root of your companion checkout, copy the script into a fresh directory outside the app. Use the Node.js version from the book.
+Open a fresh operator terminal. From the root of your companion checkout, copy the script into a fresh directory outside the app. Use the Node.js version from the book.
 
 ```bash
 mkdir -p "$HOME/simpleaws-tools"
@@ -19,10 +19,19 @@ cp CodeByChapters/Chapter8/invalidate.js "$tool_dir/"
 cd "$tool_dir"
 npm init -y
 npm install @aws-sdk/client-cloudfront
+```
+
+In the same terminal, clear temporary credential overrides and choose the profile you intend to use. Replace `simpleaws` before running the identity check. If that profile uses SSO and its login has expired, refresh it before continuing.
+
+```bash
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE
+export AWS_PROFILE=simpleaws
+# Uncomment this only when the selected profile uses SSO and its login has expired.
+# aws sso login --profile "$AWS_PROFILE"
 aws sts get-caller-identity
 ```
 
-After checking the account, replace the example ID with your practice distribution ID.
+Stop and check the account and role before running the Node command. Keep the profile export in this terminal. Use `default` when that is the profile you checked.
 
 ```bash
 DISTRIBUTION_ID=YOUR_DISTRIBUTION_ID node invalidate.js
@@ -32,7 +41,14 @@ The script requests only `/static/prove-it.txt`. It prints the invalidation ID a
 
 ## What changes with a private S3 origin?
 
-For a site with real assets, upload the files to a private S3 bucket, keep Block Public Access on and add the bucket's REST endpoint as a second origin. Use [Origin Access Control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html) with signed requests. Allow the CloudFront service principal to read only the intended objects, conditioned on this distribution's ARN. A website endpoint cannot use OAC. A request for `/static/logo.png` needs the key `static/logo.png` if you haven't changed the path. Keep the API on the ALB. Verify that the file works through CloudFront and anonymous access to the bucket stays blocked.
+This is a separate exercise after the Chapter 8 cleanup. The app no longer serves the test file. What would happen if you added an S3 origin and stopped there? The existing behaviors would still send the request to the load balancer.
+
+1. Put a test file with the key `static/logo.png` in a new, disposable private bucket. Use a file you're happy to make public through CloudFront. Keep S3 Block Public Access on.
+2. Add the bucket's REST endpoint as a second origin with no origin path. Use [Origin Access Control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html) (OAC) with signed requests. Allow the CloudFront service principal to read the test object in the bucket policy, conditioned on this distribution's ARN. A website endpoint can't use OAC.
+3. Create a `/static/*` behavior that selects this S3 origin. Allow GET and HEAD and use a cache policy for public files, such as `CachingOptimized`. Leave the default and `/data*` behaviors on the ALB. Wait for the distribution to deploy.
+4. Ask for `/static/logo.png` through CloudFront. Check the actual file, then request it anonymously from the bucket's regional REST endpoint. You should get the file through CloudFront and a denial from S3. Check `/health` and `/data` again.
+
+When you're done, remove the test behavior and wait for deployment. Invalidate `/static/logo.png` in the console and wait for completion. The Chapter 8 script targets a different file. Remove the unused S3 origin and wait for that change to deploy too. Remove only the OAC and bucket policy you created here. Empty and delete the disposable bucket. Check that the logo is gone from the viewer URL and both API paths still work.
 
 ## Which visitors and which connections?
 

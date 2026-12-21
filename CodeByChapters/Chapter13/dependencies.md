@@ -78,6 +78,10 @@ CMD ["node", "-r", "./tracing.js", "app.js"]
 
 Chapter 4 uses `USER node` and `CMD ["node", "app.js"]`. Chapter 13 changes only the command needed to preload tracing. Keep `OTEL_SERVICE_NAME=SimpleAWSNodejsApp` and send OTLP gRPC to `http://127.0.0.1:4317`.
 
+The parser handles incoming HTTP bodies. The gRPC client processes replies from the collector. The app sends to loopback, while `collector.yaml` listens on `0.0.0.0` inside the task. The task security group does not open those collector ports to the internet.
+
+If the task role needs the fallback X-Ray permissions from Chapter 13, attach the complete document as a separate policy or copy only the object inside `Statement` into the existing list.
+
 ## Rollout order
 
 Use this order so each change has an independent check:
@@ -95,4 +99,9 @@ Use this order so each change has an independent check:
 
 If Appendix A already uses the matching collector and app image, do not repeat the manual install or task revision steps. Verify the active app digest, collector image, batch processor, exporter Region, local OTLP endpoint, both container logs, and `/health` and `/data`. Then go directly to the trace viewing steps.
 
-If the stack still uses an older collector, pause new app deployments. Confirm that the active app tag still maps to the running digest, set `ImageTag` to that verified tag, set `ADOTCollectorImage` to `public.ecr.aws/aws-observability/aws-otel-collector:v0.50.0`, preserve the stack's listener and ingress settings, review the CloudFormation change set, and update the stack. After both containers are stable and the endpoints pass, continue to trace viewing. Do not mix the older compatibility repair with the fresh manual path.
+Still on an older collector?
+
+1. Hold new deployments. Let any pipeline execution and ECS rollout finish.
+2. Check the app digest on every running task. If the digests disagree or no ECR tag still points to that digest, stop here.
+3. Set `ImageTag` to the verified tag and `ADOTCollectorImage` to `public.ecr.aws/aws-observability/aws-otel-collector:v0.50.0`. Preserve the desired count, listener rules and ingress settings. Review the CloudFormation change set and update the stack.
+4. Wait for the rollout. Recheck the original app digest on every task, the collector image and logs, target health, `/health` and `/data`. Release the hold only after those checks pass.

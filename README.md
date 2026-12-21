@@ -2,12 +2,19 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.20.1`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20.1) with the corrected manuscript. The walkthrough uses Node.js 26 LTS and follows the dedicated-VPC walkthrough. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.21`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21) with the corrected manuscript. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.20.1
+git checkout v2026.12.21
+```
+
+Keep this companion checkout open for reference. Build the handwritten app in a directory outside it. The next commands assume you are still in the checkout after the block above. If you're already outside it, skip `cd ..`. If the folder exists, stop and pick a new name. Don't use the `simple-aws-nodejs-app` folder in the checkout. There's already an app in there!
+
+```bash
+cd ..
+mkdir simpleaws-walkthrough && cd simpleaws-walkthrough
 ```
 
 ## Examples and chapter progression
@@ -21,7 +28,7 @@ The chapter folders capture different stages of the walkthrough. A local-only li
 | `CodeByChapters/Chapter3/` | AWS CLI installation commands and the EC2 User Data script. |
 | `CodeByChapters/Chapter4/` | Dockerfile, build-context exclusions, and both Compose examples for the working app. |
 | `CodeByChapters/Chapter5/` and `CodeByChapters/Chapter6/` | App snapshots that use the database, TLS, and secret settings from the book. Chapter 6 also has the ECS Exec task-role policy. |
-| [Chapter 8](CodeByChapters/Chapter8/) | Optional single-file CloudFront invalidation and origin choices. |
+| [Chapter 8](CodeByChapters/Chapter8/) | Optional [CloudFront invalidation setup](CodeByChapters/Chapter8/README.md#invalidating-one-file-from-nodejs) and origin choices. |
 | [Chapter 9](CodeByChapters/Chapter9/) | S3 stack examples and an optional [guide to switching environments](CodeByChapters/Chapter9/switching-environments.md). |
 | `CodeByChapters/Chapter11/` | Teaching examples for the task execution role, including an intentionally insecure policy and its scoped replacement. |
 | `CodeByChapters/Chapter12/` | CodeBuild policy and buildspec to use with the account, Region, repository, connection, artifact bucket and secrets configured in the book. |
@@ -49,17 +56,28 @@ npm pkg set --json \
   'overrides={"gcp-metadata@8.1.4":{"gaxios":"7.1.4"}}'
 ```
 
-For the local Docker examples, use a current Docker Engine, version 28.0.0 or later. Run `docker version` and check the **Server** version if Docker is already installed. Older engines can expose localhost-published ports to other computers on the same local network; see [Docker's port-publishing documentation](https://docs.docker.com/engine/network/port-publishing/). Keep the loopback bindings in the examples.
+For the local Docker examples, use a current Docker Engine, version 28.0.0 or later. If Docker is not installed, start with the [Docker Engine installation guide](https://docs.docker.com/engine/install/). On Windows, enable [WSL 2 integration](https://docs.docker.com/desktop/features/wsl/) and use your Linux terminal for the walkthrough. Start Docker and check the **Server** version with `docker version`. Older engines can expose localhost-published ports to other computers on the same local network. Keep the loopback bindings in the examples.
 
 The checked-in deployment Dockerfiles set `NODE_ENV=production` after installing dependencies. Keep this setting for the manual Chapter 4 image and the Chapter 13 image used by Appendix A: malformed JSON receives HTTP 400 without Express internals in the response, while valid requests keep their existing behavior.
 
-In Chapter 2, the app runs on your computer, so it connects through a PostgreSQL host port. In Chapter 4, the app and database share a Docker network. Leave the PostgreSQL port unpublished there; the app still uses port 5432 inside the network, and you can run `psql` with `docker compose -p simpleawsbook exec`. Copy the baseline Compose file to your app directory as `docker-compose.yml`. To follow the environment-file variant, copy `docker-compose.env.yml` in its place and use `.env.example` to create a local `.env`.
+In Chapter 2, Node runs on your computer and Docker starts a PostgreSQL container from the `postgres:16` image. In `127.0.0.1:5432:5432`, the first 5432 is the port Node uses on your computer. The second is the port inside the container. If you change the first one, update the pool in `app.js` and restart Node. On a fresh database, repeat the readiness and table steps with the new container name.
+
+In Chapter 4, the app and database share a Docker network. Leave the PostgreSQL port unpublished there; the app still uses port 5432 inside the network, and you can run `psql` with `docker compose -p simpleawsbook exec`. Copy the baseline Compose file to your app directory as `docker-compose.yml`. To follow the environment-file variant, copy `docker-compose.env.yml` in its place and use `.env.example` to create a local `.env`.
 
 Both Compose files are complete documents. If you replace only the app service in an existing file, copy from the indented `app:` line through its `restart` line and keep the existing `postgres` and `volumes` sections. Do not paste another top-level `services:` key into that file.
 
 ### Using the same containers throughout Chapter 4
 
-Run `docker ps -a --filter label=com.docker.compose.project=simpleawsbook`, `docker volume ls --filter name=simpleawsbook` and `docker image ls simpleawsnodejsapp` before building. Check that any matches are yours. If the name is taken, use an unused project name consistently and change the Compose image name too if it conflicts. From the application directory with the chosen Compose file, use `docker compose -p simpleawsbook up -d --build`. Follow Chapter 4 to check PostgreSQL readiness, create the table and write a row. Wait for `GET /health` to return 200 after replacing the app.
+Run `docker ps -a --filter label=com.docker.compose.project=simpleawsbook`, `docker volume ls --filter name=simpleawsbook` and `docker image ls simpleawsnodejsapp` before building. Check that any matches are yours. If the name is taken, use an unused project name consistently and change the Compose image name too if it conflicts. From the application directory with the chosen Compose file, use `docker compose -p simpleawsbook up -d --build`. Follow Chapter 4 to check PostgreSQL readiness, create the table and write a row.
+
+For a replacement, keep the service name with the flags on the last line.
+
+```bash
+docker compose -p simpleawsbook up -d \
+  --no-deps --force-recreate app
+```
+
+After each app replacement, give Node a moment to start. Repeat only `curl -i http://localhost:3000/health` until it returns HTTP 200, for up to 30 seconds. If it still has not answered, inspect `docker compose -p simpleawsbook logs app` before continuing. Do not rerun the insert as a readiness check.
 
 Use `docker compose -p simpleawsbook down` to stop and remove the project's containers and network. The named volume retains your rows. Use `--volumes` only when you're done with those rows. The database from Chapter 2 is separate.
 
@@ -73,7 +91,9 @@ npm ci
 npm test
 ```
 
-The smoke check starts the app on a temporary local port and checks `/health`. Database operations need the database, user and table set up in Chapter 2. For the container-ready baseline, set `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASS` and `DB_PORT` for the database reachable from the container, as shown in Chapter 4.
+The smoke check starts the app on a temporary local port and expects HTTP 200 with the body `OK` from `/health`. Database operations need the database, user and table set up in Chapter 2. For the container-ready baseline, set `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASS` and `DB_PORT` for the database reachable from the container, as shown in Chapter 4.
+
+The app you build by hand keeps npm's deliberate placeholder test. Use the curl checks in the book for that app. Do not add a test gate that prevents the intentionally broken revision from reaching the ECS exercise.
 
 For the final sample, start from the repository root:
 
@@ -85,7 +105,13 @@ npm test
 
 Chapter 13 checks how the app handles an idle database disconnect, what it sends to CloudWatch and whether it keeps running when a metric fails to publish. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
 
+### Before pushing your own app
+
+Already have commits in your app folder? Review the history of the branch you're about to push locally with `git log -p`. Removing a file today can still leave its contents in yesterday's commit. If you can't account for that history, follow Chapter 12's clean-directory steps. Copy only the reviewed app files. Leave `.git`, `.env` and `node_modules` behind. If a secret was already shared, revoke or rotate it first.
+
 In Chapter 12, replace the success line in the existing `/health` handler with `res.set('X-Book-Release', 'pipeline-test').sendStatus(200);` for the deployment exercise. Check the header with `curl -i`. The smoke tests still expect 200 and the body `OK`. Keep the Docker Hub read-only token valid for builds through Chapter 13, then revoke the dedicated token during cleanup.
+
+The pipeline examples use `main` as the watched branch. Substitute your selected branch consistently in the source version, standalone test, pipeline default, webhook filter and push commands.
 
 ## Building Chapter 13 for Aurora
 
@@ -145,8 +171,16 @@ Our first pipeline run may rebuild the commit we just tested in CodeBuild. The b
 
 The first Chapter 11 policy is deliberately broad so the book can explain the correction. Use the scoped replacement for the completed walkthrough. Never put AWS credentials, database passwords or Docker Hub tokens into these files, an image or Git.
 
-For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources and run the generated image-push commands from `CodeByChapters/Chapter13`. Then update `ImageTag` to the pushed tag and `ServiceDesiredCount` to `2`. Wait for the two targets to become healthy, then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
+### Running the optional examples
+
+For the [Chapter 8 invalidation](CodeByChapters/Chapter8/README.md#invalidating-one-file-from-nodejs), follow the profile and identity checks in that terminal before running Node. The script works on one file.
+
+Just comparing the two environments? Leave your original writers, DNS and CloudFront distribution alone. If you want to move the existing app, read the [switching guide](CodeByChapters/Chapter9/switching-environments.md) first. You need to prepare the new listener before starting tasks.
+
+For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources.
+
+In a fresh operator terminal, clear old credential overrides as in Chapter 3. Run `export AWS_PROFILE=simpleaws` with your actual profile name, including `default` if appropriate. Refresh the login if needed and check `aws sts get-caller-identity`. Only proceed if the account and role match. In that terminal, run the generated image-push commands from `CodeByChapters/Chapter13`. After a successful push, use the exact timestamped tag printed at the end for `ImageTag` and set `ServiceDesiredCount` to `2`. Wait for the two targets to become healthy, then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
 
 ## Errata and edition notes
 
-Use this repository's Issues tab for corrections and errata. Release `v2026.12.20.1` uses the built-in Node account and direct startup in Chapter 4 and adds the Chapter 8, 9 and 13 references above. The previous release added the deployment pool error listener and focused regression check, kept the Chapter 2 baseline for comparison, documented the custom metric and image digest differences, and retained the existing build tag schemes. It also includes the earlier downloadable walkthrough examples, serialized first-start database initialization, scoped CodeBuild access to the exact Docker Hub secret, ECS service-linked scaling role, required client CIDR for initial ALB ingress, and safe malformed-JSON responses in deployment images.
+Use this repository's Issues tab for corrections and errata. Release `v2026.12.21` separates the Chapter 2 workspace from the supplied baseline, clarifies the optional CloudFront, migration and collector steps, and prints the image tag to use in Appendix A. The [previous release](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20.1) introduced the shorter Docker exercise and the Chapter 8, 9 and 13 references.
