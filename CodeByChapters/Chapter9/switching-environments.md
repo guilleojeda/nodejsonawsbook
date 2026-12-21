@@ -30,6 +30,8 @@ Create the stack. Finish setting up the listener you chose before moving on. Che
 
 Leave the new service at zero. Follow steps 2 and 3 in Appendix A now. Use Bash and run the whole output block, including the parentheses. Check that the new stack's ECR repository contains the exact tag you got after a successful push. Write it down and come back here before step 4. We still have to decide what to do with our rows.
 
+Update just `ImageTag` with that tag and keep `ServiceDesiredCount` at `0`. Wait for `UPDATE_COMPLETE`. Open the service's current task definition in ECS and check the app image. Does it end in the exact tag you pushed? If it still says `bootstrap`, stop. That's the placeholder we used when the repository was empty. Check the stack and the revision before going any further.
+
 During a move, the normal Appendix A POST check is replaced by the controlled probe below until the cutover is accepted.
 
 On each replacement listener that can forward to the app, add a rule ahead of the forwarding rules. Match POST and return a fixed HTTP 503 with content type `text/plain` and body `Writes paused during cutover`. We'll call this our write gate. Use the same status and body on both copies.
@@ -95,7 +97,7 @@ The dump preserves the original IDs, timestamps, and sequence value. Compare the
 
 ## Start and prove the replacement
 
-When the ALB is ready and any data copy is complete, update the stack with the `ImageTag` you pushed and `ServiceDesiredCount` set to `2`. Confirm that the origin restrictions and POST gate are still in place. Once both targets are healthy, test `/health` and GET `/data` from the approved operator `/32` using the direct path you prepared. For the stock HTTP listener, use the new ALB's DNS name. For HTTPS, use the listener certificate hostname for `HOST` and the new ALB's DNS name for `NEW-ALB-DNS`.
+When the ALB is ready and any data copy is complete, leave the verified `ImageTag` alone and update only `ServiceDesiredCount` to `2`. Wait for `UPDATE_COMPLETE`. Confirm that the origin restrictions and POST gate are still in place. Once both targets are healthy, test `/health` and GET `/data` from the approved operator `/32` using the direct path you prepared. For the stock HTTP listener, use the new ALB's DNS name. For HTTPS, use the listener certificate hostname for `HOST` and the new ALB's DNS name for `NEW-ALB-DNS`.
 
 ```bash
 curl --connect-to HOST:443:NEW-ALB-DNS:443 https://HOST/health

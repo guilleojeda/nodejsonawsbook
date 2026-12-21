@@ -21,8 +21,8 @@ Parameters:
     Default: '16.13'
   ServiceDesiredCount:
     Description: >-
-      Number of ECS tasks to run. Use 0 for the first stack
-      creation, push the image, then update to 2.
+      Start at 0. Update ImageTag first. Once the service
+      uses that revision, update the count to 2.
     Type: Number
     Default: 0
     MinValue: 0

@@ -2,9 +2,13 @@
 
 Look for the release tag on the copyright page. Use the page numbers printed in the book. If you've downloaded a ZIP, [open this page online](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for the latest corrections.
 
+## v2026.12.21.3
+
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.3). This edition includes the corrections below. To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+
 ## v2026.12.21.2
 
-[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.2). This edition includes the corrections below. If you find something else, [tell me where you got stuck](https://github.com/guilleojeda/nodejsonawsbook/issues). Include the chapter, step and release tag. Leave out passwords, tokens, private URLs and account details.
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.2). In this and earlier editions, Appendix A step 4 on p. 279 changes the image and count together. ECS can try to start the placeholder image first. Keep the count at zero while updating the image tag. Wait for the stack update to finish and check the app image in the service's current revision. Then update just the count to two. If you're moving data, finish the copy before raising the count. Already running? Check both tasks and their image digests before deciding whether anything needs to change. A stopped task with the placeholder tag doesn't tell you what's running now. See the [corrected guide](CodeByChapters/Chapter9/switching-environments.md).
 
 ## v2026.12.21.1
 

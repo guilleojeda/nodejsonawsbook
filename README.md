@@ -2,12 +2,12 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.21.2`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.2) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.21.3`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.3) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.21.2
+git checkout v2026.12.21.3
 ```
 
 Check the [corrections for your edition](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) before you start. That page stays current even after you download the code.
@@ -191,8 +191,8 @@ Leave the new service at zero while you build and push the image in steps 2 and 
 
 In a fresh operator terminal, clear old credential overrides as in Chapter 3. Run `export AWS_PROFILE=simpleaws` with your actual profile name, including `default` if appropriate. Refresh the login if needed and check `aws sts get-caller-identity`. Only proceed if the account and role match. From `CodeByChapters/Chapter13`, run the entire `PushDockerImageCommands` output in Bash, including both parentheses. Stop if any command fails. After a successful push, confirm that the stack's ECR repository contains the timestamped tag and write it down. If you are moving the existing app, keep the service at zero and return to the switching guide before step 4. Use its controlled probe instead of the normal POST check until you accept the cutover.
 
-For a comparison, use that exact tag for `ImageTag`, set `ServiceDesiredCount` to `2`, and wait for the two targets to become healthy. Then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
+For a comparison, make two stack updates. First set `ImageTag` to the tag you pushed and leave `ServiceDesiredCount` at `0`. Wait for `UPDATE_COMPLETE`. In ECS, open the service's current task definition and check the app image. Does it have that exact tag? If it still says `bootstrap`, stop. That was a placeholder. Now update just `ServiceDesiredCount` to `2`. Wait for the update to finish and both targets to become healthy. Then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
 
 ## Errata and edition notes
 
-See the [edition index](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for corrections, including ones we've already fixed. If something else doesn't work, [open an issue](https://github.com/guilleojeda/nodejsonawsbook/issues) with the tag, chapter, step and what you saw. Leave out credentials, account details and private data. You can still [download the preceding release](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.1).
+See the [edition index](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for corrections, including ones we've already fixed. If something else doesn't work, [open an issue](https://github.com/guilleojeda/nodejsonawsbook/issues) with the tag, chapter, step and what you saw. Leave out credentials, account details and private data. You can still [download the preceding release](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.2).
