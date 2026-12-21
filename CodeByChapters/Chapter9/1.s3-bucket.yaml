@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Private S3 bucket managed by CloudFormation for Chapter 9
+Description: Private S3 bucket for Chapter 9
 
 Resources:
   SimpleAWSBucket:

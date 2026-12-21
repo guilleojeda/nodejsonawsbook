@@ -51,14 +51,33 @@ Check the important branches with a focused listing:
 
 ```bash
 npm ls --all --parseable --long \
-  @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node \
-  @opentelemetry/exporter-trace-otlp-grpc @opentelemetry/instrumentation-pg \
-  @opentelemetry/core @opentelemetry/instrumentation \
-  @grpc/grpc-js gcp-metadata gaxios body-parser
+  @opentelemetry/sdk-node \
+  @opentelemetry/auto-instrumentations-node \
+  @opentelemetry/exporter-trace-otlp-grpc \
+  @opentelemetry/instrumentation-pg \
+  @opentelemetry/core \
+  @opentelemetry/instrumentation \
+  @grpc/grpc-js \
+  gcp-metadata \
+  gaxios \
+  body-parser
 npm ls gcp-metadata gaxios
 ```
 
 Expect the versions listed above. If a focused command reports a different version, inspect the full dependency chain with `npm ls --all`, then correct the package files and lockfile before building. A green image build does not prove that the intended dependency graph was installed.
+
+## Verify an image index
+
+Start with the digest for the tag in ECR. Does every running app container report that same digest? If so, you have a match. If the tag points to an index and ECS reports the platform image instead, check the relationship before you reuse the tag.
+
+Authenticate Docker to the same ECR registry. Replace `REPOSITORY_URI` with the repository URI without a tag and `INDEX_DIGEST` with the full digest of the index, including the `sha256:` prefix.
+
+```bash
+docker buildx imagetools inspect \
+  "REPOSITORY_URI@INDEX_DIGEST"
+```
+
+Find the exact `linux/amd64` descriptor under Manifests. Its digest must match the app image on every running task. Record both digests. If you plan to reuse the tag, check that it still points to the recorded index. If you can't prove the match, stop. For a recovery pinned to the index digest, you can verify the Linux image even if the original tag is gone.
 
 ## Runtime parity
 
@@ -92,7 +111,7 @@ Use this order so each change has an independent check:
 4. Wait for stable tasks. Confirm that both containers are running, the collector stream has no configuration or export errors, and `/health` and `/data` return the expected responses. Missing application traces at this stage can be expected because the app image may still be the old image.
 5. If the complete app is being copied onto the manual Chapter 5 database, replace its startup table-creation block with `await pool.query('SELECT 1 FROM public.data LIMIT 1');`. The table already exists and the restricted app login should only perform the read-only startup check.
 6. Commit the tracing source, package files, Dockerfile, CA bundle, and any companion files required by the app. Push the branch watched by the Chapter 12 pipeline.
-7. Follow the source, build, and deploy stages. Match the running task image digest to the image produced by the build. Inspect the active task revision and confirm that the sidecar, OTEL values, dependency, database settings, and roles are still present.
+7. Follow the source, build, and deploy stages. Match the running task image digest to the image produced by the build. If the digests differ, follow the [image index check](#verify-an-image-index) above. Inspect the active task revision and confirm that the sidecar, OTEL values, dependency, database settings, and roles are still present.
 8. Send a GET request to `/data`, record the UTC time, and find the matching HTTP and PostgreSQL spans in X-Ray. Only after that successful trace is present should you run the broken POST drill.
 
 ## Existing Appendix A deployment
@@ -102,6 +121,6 @@ If Appendix A already uses the matching collector and app image, do not repeat t
 Still on an older collector?
 
 1. Hold new deployments. Let any pipeline execution and ECS rollout finish.
-2. Check the app digest on every running task. If the digests disagree or no ECR tag still points to that digest, stop here.
+2. Check the app digest on every running task. Find a tag in the same repository that identifies the running image. If the tag points to an index, use the [image index check](#verify-an-image-index) above. Stop if tasks disagree, no tag identifies the image, or you can't prove the match.
 3. Set `ImageTag` to the verified tag and `ADOTCollectorImage` to `public.ecr.aws/aws-observability/aws-otel-collector:v0.50.0`. Preserve the desired count, listener rules and ingress settings. Review the CloudFormation change set and update the stack.
-4. Wait for the rollout. Recheck the original app digest on every task, the collector image and logs, target health, `/health` and `/data`. Release the hold only after those checks pass.
+4. Wait for the rollout. Recheck the original app digest on every task, the collector image and logs, target health, `/health` and `/data`. If the app image also needs an update, review a second change set with the new verified `ImageTag`. Keep the working collector and the other settings. After the rollout, verify the new image on every task and repeat the checks above. Release the hold only after the checks pass.

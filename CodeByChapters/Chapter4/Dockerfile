@@ -10,7 +10,7 @@ COPY package*.json ./
 # Install dependencies
 RUN npm ci && npm cache clean --force
 
-# Copy app source with ownership for the built-in non-root account
+# Give node ownership of the app files
 COPY --chown=node:node . .
 # Switch to the built-in non-root account for runtime
 USER node

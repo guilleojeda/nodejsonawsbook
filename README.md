@@ -2,15 +2,17 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.21`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21) with the corrected manuscript. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.21.1`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.1) with the corrected manuscript. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.21
+git checkout v2026.12.21.1
 ```
 
-Keep this companion checkout open for reference. Build the handwritten app in a directory outside it. The next commands assume you are still in the checkout after the block above. If you're already outside it, skip `cd ..`. If the folder exists, stop and pick a new name. Don't use the `simple-aws-nodejs-app` folder in the checkout. There's already an app in there!
+Prefer a ZIP? Download **Source code (zip)** from the release above and extract it. If you just need one file, open its link and download the raw file.
+
+Keep this companion checkout open for reference. Build the handwritten app in a directory outside it. The next commands assume you are inside the cloned or extracted folder. If you're already outside it, skip `cd ..`. If the folder exists, stop and pick a new name. Don't use the `simple-aws-nodejs-app` folder in the checkout. There's already an app in there!
 
 ```bash
 cd ..
@@ -27,7 +29,7 @@ The chapter folders capture different stages of the walkthrough. A local-only li
 | `CodeByChapters/Chapter2/` | Local setup commands and the initial app, including loopback-only PostgreSQL and HTTP bindings. |
 | `CodeByChapters/Chapter3/` | AWS CLI installation commands and the EC2 User Data script. |
 | `CodeByChapters/Chapter4/` | Dockerfile, build-context exclusions, and both Compose examples for the working app. |
-| `CodeByChapters/Chapter5/` and `CodeByChapters/Chapter6/` | App snapshots that use the database, TLS, and secret settings from the book. Chapter 6 also has the ECS Exec task-role policy. |
+| `CodeByChapters/Chapter5/` and `CodeByChapters/Chapter6/` | App snapshots that use the database, TLS, and secret settings from the book. Chapter 6 also has the [ECS Exec task-role policy](CodeByChapters/Chapter6/ecs-exec-task-role-policy.json) and [optional CPU scaling exercise](CodeByChapters/Chapter6/observe-scaling.md). |
 | [Chapter 8](CodeByChapters/Chapter8/) | Optional [CloudFront invalidation setup](CodeByChapters/Chapter8/README.md#invalidating-one-file-from-nodejs) and origin choices. |
 | [Chapter 9](CodeByChapters/Chapter9/) | S3 stack examples and an optional [guide to switching environments](CodeByChapters/Chapter9/switching-environments.md). |
 | `CodeByChapters/Chapter11/` | Teaching examples for the task execution role, including an intentionally insecure policy and its scoped replacement. |
@@ -167,7 +169,7 @@ The Chapter 3 installer snippets include post-install shell setup. On Linux and 
 
 Replace every named placeholder in the IAM policies and buildspec with the resources created for your walkthrough. CloudWatch log-group names are case-sensitive. Use the exact log-group ARN; where the policy appends `:log-stream:*`, start from the ARN without a trailing `:*`. For `YOUR_DOCKERHUB_SECRET_ARN`, use the full Secrets Manager ARN, including its generated suffix. Keep the database-secret read grant alongside the scoped task execution policy.
 
-Our first pipeline run may rebuild the commit we just tested in CodeBuild. The buildspec tags both images with the commit SHA from `CODEBUILD_RESOLVED_SOURCE_VERSION`. A mutable ECR tag can move to a different image on the second push. An immutable repository can reject that push. Compare the digest from the pipeline build with the digest running in ECS. For the initial Appendix A deployment, set `ImageTag` to the timestamped tag you pushed with the stack's output commands.
+Our first pipeline run may rebuild the commit we just tested in CodeBuild. The buildspec tags both images with the commit SHA from `CODEBUILD_RESOLVED_SOURCE_VERSION`. A mutable ECR tag can move to a different image on the second push. An immutable repository can reject that push. Compare the digest from the pipeline build with the digest running in ECS. If the tag points to an image index, use the [image index check](CodeByChapters/Chapter13/dependencies.md#verify-an-image-index) before you reuse it. For the initial Appendix A deployment, set `ImageTag` to the timestamped tag you pushed with the stack's output commands.
 
 The first Chapter 11 policy is deliberately broad so the book can explain the correction. Use the scoped replacement for the completed walkthrough. Never put AWS credentials, database passwords or Docker Hub tokens into these files, an image or Git.
 
@@ -179,8 +181,12 @@ Just comparing the two environments? Leave your original writers, DNS and CloudF
 
 For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources.
 
-In a fresh operator terminal, clear old credential overrides as in Chapter 3. Run `export AWS_PROFILE=simpleaws` with your actual profile name, including `default` if appropriate. Refresh the login if needed and check `aws sts get-caller-identity`. Only proceed if the account and role match. In that terminal, run the generated image-push commands from `CodeByChapters/Chapter13`. After a successful push, use the exact timestamped tag printed at the end for `ImageTag` and set `ServiceDesiredCount` to `2`. Wait for the two targets to become healthy, then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
+Leave the new service at zero while you build and push the image in steps 2 and 3 of Appendix A. If you're moving the existing app, prepare the listener as the guide explains first.
+
+In a fresh operator terminal, clear old credential overrides as in Chapter 3. Run `export AWS_PROFILE=simpleaws` with your actual profile name, including `default` if appropriate. Refresh the login if needed and check `aws sts get-caller-identity`. Only proceed if the account and role match. From `CodeByChapters/Chapter13`, run the entire `PushDockerImageCommands` output in Bash, including both parentheses. Stop if any command fails. After a successful push, confirm that the stack's ECR repository contains the timestamped tag and write it down. If you are moving the existing app, keep the service at zero and return to the switching guide before step 4. Use its controlled probe instead of the normal POST check until you accept the cutover.
+
+For a comparison, use that exact tag for `ImageTag`, set `ServiceDesiredCount` to `2`, and wait for the two targets to become healthy. Then check `/health` and POST and GET `/data` through the stack's `ECSALBDNSName` output. Follow the appendix's cleanup instructions for the stack and anything you retain, such as the KMS key. The manuscript covers adding ACM/TLS and optionally CloudFront later; those changes are outside this initial sample template.
 
 ## Errata and edition notes
 
-Use this repository's Issues tab for corrections and errata. Release `v2026.12.21` separates the Chapter 2 workspace from the supplied baseline, clarifies the optional CloudFront, migration and collector steps, and prints the image tag to use in Appendix A. The [previous release](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20.1) introduced the shorter Docker exercise and the Chapter 8, 9 and 13 references.
+Use this repository's Issues tab for corrections and errata. Release `v2026.12.21.1` stops the Appendix A commands on a failed push, separates comparison from migration, and explains how to match an ECR image index to the image running in ECS. It also adds the optional scaling exercise and keeps the Dockerfile, YAML and npm examples in sync with the book. Readers with the [previous edition](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21) can still download its original files.

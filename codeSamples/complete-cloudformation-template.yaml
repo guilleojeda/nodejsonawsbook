@@ -743,22 +743,23 @@ Outputs:
   PushDockerImageCommands:
     Description: Commands to push the Docker image to ECR
     Value: !Sub |
-      REPOSITORY_URI=${ECRRepository.RepositoryUri}
-      REGISTRY=$(echo "$REPOSITORY_URI" | cut -d/ -f1)
-      aws ecr get-login-password \
-        --region ${AWS::Region} | docker login \
-        --username AWS --password-stdin "$REGISTRY"
-      IMAGE_TAG=bootstrap-$(date -u +%Y%m%d%H%M%S)
-      mkdir -p certs
-      RDS_CA_URL=https://truststore.pki.rds.amazonaws.com
-      curl --fail --silent --show-error \
-        "$RDS_CA_URL/global/global-bundle.pem" \
-        --output certs/global-bundle.pem
-      docker build --platform=linux/amd64 \
-        -t "simpleawsnodejsapp:$IMAGE_TAG" .
-      docker tag "simpleawsnodejsapp:$IMAGE_TAG" \
-        "$REPOSITORY_URI:$IMAGE_TAG"
-      docker push "$REPOSITORY_URI:$IMAGE_TAG"
-      printf '%s\n' "$IMAGE_TAG"
-      # After pushing, update the stack parameters:
-      # ImageTag=$IMAGE_TAG and ServiceDesiredCount=2.
+      (
+        set -eo pipefail
+        REPOSITORY_URI=${ECRRepository.RepositoryUri}
+        REGISTRY=$(echo "$REPOSITORY_URI" | cut -d/ -f1)
+        aws ecr get-login-password \
+          --region ${AWS::Region} | docker login \
+          --username AWS --password-stdin "$REGISTRY"
+        IMAGE_TAG=bootstrap-$(date -u +%Y%m%d%H%M%S)
+        mkdir -p certs
+        RDS_CA_URL=https://truststore.pki.rds.amazonaws.com
+        curl --fail --silent --show-error \
+          "$RDS_CA_URL/global/global-bundle.pem" \
+          --output certs/global-bundle.pem
+        docker build --platform=linux/amd64 \
+          -t "simpleawsnodejsapp:$IMAGE_TAG" .
+        docker tag "simpleawsnodejsapp:$IMAGE_TAG" \
+          "$REPOSITORY_URI:$IMAGE_TAG"
+        docker push "$REPOSITORY_URI:$IMAGE_TAG"
+        printf '%s\n' "$IMAGE_TAG"
+      )
