@@ -2,12 +2,12 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.21.3`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.3) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.21.4`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.4) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.21.3
+git checkout v2026.12.21.4
 ```
 
 Check the [corrections for your edition](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) before you start. That page stays current even after you download the code.
@@ -183,11 +183,11 @@ The first Chapter 11 policy is deliberately broad so the book can explain the co
 
 For the [Chapter 8 invalidation](CodeByChapters/Chapter8/README.md#invalidating-one-file-from-nodejs), follow the profile and identity checks in that terminal before running Node. The script works on one file.
 
-Just comparing the two environments? Leave your original writers, DNS and CloudFront distribution alone. If you want to move the existing app, read the [switching guide](CodeByChapters/Chapter9/switching-environments.md) first. You need to prepare the new listener before starting tasks.
+Just comparing the two environments? Leave your original writers, DNS and CloudFront distribution alone. If you want to move the existing app, read the [switching guide](CodeByChapters/Chapter9/switching-environments.md) first. Choose the new listener and set up its dependencies in your copy of the template **before you create the stack**.
 
-For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources.
+For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `AllowedClientCidr` value. Use your current public IPv4 address with `/32`, such as `198.51.100.24/32`; the unmodified template accepts only IPv4 `/32` values and initially opens only ALB TCP port 80 to that address. A command such as `curl -4 --fail --silent https://checkip.amazonaws.com` can show the address to verify before adding `/32`. Acknowledge its IAM resources.
 
-Leave the new service at zero while you build and push the image in steps 2 and 3 of Appendix A. If you're moving the existing app, prepare the listener as the guide explains first.
+Leave the new service at zero while you build and push the image in steps 2 and 3 of Appendix A. If you're moving the existing app, check the listener and its forwarding rule or default action first.
 
 In a fresh operator terminal, clear old credential overrides as in Chapter 3. Run `export AWS_PROFILE=simpleaws` with your actual profile name, including `default` if appropriate. Refresh the login if needed and check `aws sts get-caller-identity`. Only proceed if the account and role match. From `CodeByChapters/Chapter13`, run the entire `PushDockerImageCommands` output in Bash, including both parentheses. Stop if any command fails. After a successful push, confirm that the stack's ECR repository contains the timestamped tag and write it down. If you are moving the existing app, keep the service at zero and return to the switching guide before step 4. Use its controlled probe instead of the normal POST check until you accept the cutover.
 

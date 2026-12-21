@@ -4,7 +4,7 @@ The Appendix A stack creates its own VPC, load balancer, ECS service and databas
 
 - **Keeping the manual app?** Go straight to Chapter 10.
 - **Just comparing?** Follow the six steps in Appendix A. Check health and a write followed by a read through the new stack's own ALB. Stop there. Leave the original writers, DNS and distribution alone. Clean up the extra stack when you're done.
-- **Moving the existing app?** Read the rest of this guide first. Start the new stack at zero tasks and prepare its listener before continuing with the write gates.
+- **Moving the existing app?** Read the rest of this guide first. Prepare the listener and its dependencies in your template. Then create the stack with zero tasks.
 
 ## Moving the existing app
 
@@ -13,7 +13,7 @@ The phases have these minimum gates:
 1. Prepare. Identify both environments, both databases, and the old route. Protect the replacement from ordinary writes.
 2. Freeze and copy. Confirm ordinary writes are stopped on all relevant paths. Preserve the schema, rows, and sequence state when moving data. Keep both databases private.
 3. Prove and switch. Show that a new marker is absent before the probe and appears only on the intended copy. Check actual client routing and keep normal writes blocked until the decision.
-4. Reopen or recover. Before new writes, restore routing if checks fail. After new writes, stop and reconcile data before sending traffic back. Remove temporary exceptions and retire only the intended copy.
+4. Reopen or recover. If verification fails while normal writes are paused, restore routing. Once you've reopened writes, stop and reconcile data before sending traffic back. Remove temporary exceptions and retire only the intended copy.
 
 Read the whole runbook before beginning the switch. Keep both write gates through route verification and any rollback.
 
@@ -25,6 +25,16 @@ Leave the old route alone for now. Which listener will the replacement need? Pre
 - Sending CloudFront to an HTTP origin? Allow its origin-facing prefix list on port 80 and keep forwarding.
 - Using Chapter 8's restricted HTTPS origin? Use the separate origin hostname and a certificate that covers it. Allow the prefix list on 443, require the origin hostname and private header on the forwarding rule, and return a fixed 403 by default. Keep the header value private. Close any unused HTTP path.
 - Sending your own domain straight to the ALB? Set up HTTPS with a certificate for that domain and carry over any HTTP redirect you use.
+
+Using the restricted HTTPS origin? Which part of the listener sends requests to the target group now? The rule does. The service has to wait for both the listener and the rule. In your adapted template, add the rule's logical ID to the `DependsOn` list for `SimpleAWSNodejsService`, beside `SimpleAWSNodejsListener`. Otherwise CloudFormation can create the service while the listener only knows how to return its fixed 403. Here's the [dependency](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ecs-service.html) if you called that rule `SimpleAWSNodejsOriginRule`.
+
+```yaml
+DependsOn:
+  - SimpleAWSNodejsListener
+  - SimpleAWSNodejsOriginRule
+```
+
+Use the actual logical IDs in your template. Leave the private header value out of Git. Redirecting HTTP to HTTPS? The service needs to wait for the HTTPS listener and any rule that does the forwarding. Waiting for the redirect alone won't help. If the listener forwards by default, the listener itself is enough. That's why we can leave the original HTTP template alone.
 
 Create the stack. Finish setting up the listener you chose before moving on. Check that any listener, rule or security group you added will still be there after the next stack update.
 
@@ -56,7 +66,7 @@ Check GET `/data` on the old app before draining it. Neither value should be the
 
 Plan a maintenance window and pause normal writers. Add the same fixed POST gate ahead of the forwarding rules on each old listener that can forward to the app. Try POST `/data` through the old public route, any old direct forwarding paths you use, and the replacement listener from the approved operator IP. Expect HTTP 503 and the exact maintenance body each time. Stop if even one of those paths can still write.
 
-Let in-flight writes finish before the final copy. If you need to drain the old service, use the pause instructions in Appendix B. Save the desired count, limits and all three suspension flags, suspend scaling, set its desired count to `0`, and wait for its targets to finish draining and its tasks to stop. Keep both gates through route verification and any rollback.
+Let in-flight writes finish before the final copy. If you need to drain the old service, use the pause instructions in Appendix B. If you set up scaling, record the limits, save all three flags and suspend scaling. Hold deployments, save the desired count, set it to `0` and wait for the targets to finish draining and the tasks to stop. Keep both gates through route verification and any rollback.
 
 ## Copy the data, if you need it
 
@@ -131,7 +141,7 @@ curl -i http://NEW-ALB-DNS/data \
   -d "{\"value\":\"${MARKER}\"}"
 ```
 
-Remove the temporary POST rule immediately, even if the request fails. Repeat the POST from the same IP, once with the probe header and once without it. Both requests should return HTTP 503 with the maintenance body. Then use the same direct path to GET `/data` directly from the replacement. Look for the exact value you printed for `MARKER`. Stop if you cannot find it.
+Remove the temporary POST rule immediately, even if the request fails. Give the change a moment to take effect. From the same IP, try a POST with the probe header and one without it. Use a fresh disposable value for each, so you can tell if either got through. Both requests should return HTTP 503 with the maintenance body. Then use the same direct path to GET `/data` from the replacement. Look for the exact value you printed for `MARKER`. Stop if you cannot find it.
 
 ## Switch the client route
 
@@ -155,19 +165,34 @@ If you need to verify the old gate after traffic has moved, use the old listener
 
 ## If verification fails while writes are paused
 
-If a check fails before you reopen writes, keep both gates in place while you investigate and verify that each returns the maintenance response on its approved path. Never remove a maintenance gate just because a probe failed. If you drained the old service, restore its saved desired count with scaling still suspended. Wait for healthy targets and check the old service directly. Then restore the exact suspension flags you saved, as in Appendix B. Leave the original limits in place. Verify that the old service is healthy before restoring the old route. Wait for CloudFront to deploy or cached DNS answers to expire, then verify `/health` and GET `/data` through the old client route. Remove any temporary probe rules and restore the original CloudFront policy. After deployment, delete the temporary policy if nothing else uses it. Withdraw any temporary operator read override and temporary network ingress after the direct checks. Leave the access you meant to keep in place. Only then remove the old gate and resume old writes. Keep the replacement gate in place. The markers are disposable test data.
+1. Keep both gates in place while you investigate. Verify that each returns the maintenance response on its approved path. Never remove a gate just because a probe failed.
+2. If you drained the old service, restore its saved desired count with scaling still suspended. Wait for healthy targets and check the old service directly. Restore the exact suspension flags you saved, as in Appendix B, and leave the original limits in place.
+3. Verify that the old service is healthy before restoring the old route. Wait for CloudFront to deploy or cached DNS answers to expire, then verify `/health` and GET `/data` through the old client route.
+4. Remove temporary probe rules and restore the original CloudFront policy. After deployment, delete the temporary policy if nothing else uses it. Withdraw temporary operator read access and network ingress after the direct checks. Leave the access you meant to keep.
+5. Only then remove the old gate and resume old writes. Keep the replacement gate in place. The markers are disposable test data.
 
 ## If verification fails after reopening writes
 
-If a check fails after you reopen writes, pause normal writers and put both POST gates back in place before changing a route. Verify the maintenance response on both write paths. Before you reconcile data, record the replacement service's desired count and scaling settings. Suspend scaling, let in-flight requests finish, set the desired count to `0`, and wait until no replacement tasks are running and no targets are still draining.
+1. Pause normal writers and put both POST gates back in place before changing a route. Verify the maintenance response on both write paths.
+2. Let in-flight writes finish. Use Appendix B to pause the replacement service. Save its scaling limits and flags, suspend scaling and save the count before you set it to `0`. Check that desired, running and pending counts are all zero and the targets have drained.
+3. Reconcile the normal rows accepted since you reopened writes into the old database. If IDs conflict, stop and merge deliberately. Verify row counts, records and the sequence.
 
-Reconcile the normal rows accepted since you reopened writes into the old database. If IDs conflict, stop and merge deliberately. Verify row counts, records, and the sequence. If reconciliation cannot be verified, leave the route on the replacement and keep both gates active. Restore the replacement's saved desired count with scaling suspended. Wait for healthy targets, check the service directly, restore the original suspension flags and verify `/health` and uncached GET `/data` on the client route. Remove temporary probe rules, restore any changed CloudFront policy and delete a request policy created only for the probe after its deployment is settled. Withdraw temporary operator read access and network ingress, keep any permanent access you intended, and keep writes paused while you resolve the data.
+### Can't account for every write?
 
-If reconciliation succeeds and you drained the old service, restore its saved desired count with scaling still suspended. Check the targets and the old service directly, then restore the saved suspension flags as in Appendix B. Leave the original limits in place. Once reconciliation succeeds, verify that the old service is healthy, even if you never drained it. Restore the old route and wait for CloudFront deployment or cached DNS answers to settle. Verify `/health` and GET `/data` through the old client route. Remove any temporary probe rules and restore the original CloudFront policy. After deployment, delete the temporary policy if nothing else uses it. Withdraw temporary operator read access and network ingress, keep any permanent access you intended, then remove the old gate and resume writes there. Keep the replacement gated.
+1. Leave the route on the replacement and keep both gates active. Keep writes paused while you resolve the data.
+2. Restore the replacement's saved desired count with scaling suspended. Wait for healthy targets, check the service directly, restore the original suspension flags and verify `/health` and uncached GET `/data` on the client route.
+3. Remove temporary probe rules and restore any changed CloudFront policy. Wait for deployment before deleting a policy created just for the probe. Withdraw temporary read access and ingress. Keep any permanent access you intended. Stop here with both gates in place until you've accounted for every write.
+
+### Ready to switch back after verifying every row and the sequence?
+
+1. If you drained the old service, restore its saved desired count with scaling suspended. Check the targets and the old service directly, then restore the saved flags as in Appendix B. Leave the original limits in place.
+2. Check the old service even if you never drained it. Once it's healthy, restore the old route. Wait for CloudFront to deploy or cached DNS answers to expire. Verify `/health` and GET `/data` through the old client route.
+3. Remove temporary probe rules and restore the original CloudFront policy. After deployment, delete the temporary policy if nothing else uses it. Withdraw temporary read access and network ingress. Keep the permanent access you intended.
+4. Only now remove the old gate and resume writes there. Keep the replacement gated.
 
 ## Accept the new route
 
-If the replacement checks pass, decide to keep the new route. Remove the replacement's POST gate and give the listener time to pick up the change. Send one normal disposable POST through the actual client path and GET it back. If you don't get a clear answer, check for the row before you consider another POST. If the check fails, use the rollback steps above. Keep the old gate for clients with stale DNS. Remove temporary operator read access and network ingress, but keep any permanent access you intended. Then recheck the origin prefix-list and header restrictions. Keep the old database until you have verified the switch and the data. Use Appendix B only for resources you are retiring.
+Ready to keep the new route? Check that you can account for every write and that all the checks above passed. Remove the replacement's POST gate and give the listener time to pick up the change. Send one normal disposable POST through the actual client path and GET it back. If you don't get a clear answer, check for the row before you consider another POST. If the check fails, use the rollback steps above. Keep the old gate for clients with stale DNS. Remove temporary operator read access and network ingress, but keep any permanent access you intended. Then recheck the origin prefix-list and header restrictions. Keep the old database until you have verified the switch and the data. Use Appendix B only for resources you are retiring.
 
 Continue with Chapter 10 using the environment you chose.
 

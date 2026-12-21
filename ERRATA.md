@@ -2,9 +2,18 @@
 
 Look for the release tag on the copyright page. Use the page numbers printed in the book. If you've downloaded a ZIP, [open this page online](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for the latest corrections.
 
+## v2026.12.21.4
+
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.4). This edition includes the corrections below. To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+
 ## v2026.12.21.3
 
-[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.3). This edition includes the corrections below. To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.3). If you're reading this edition, the following changes apply.
+
+- **Appendix B, pp. 305 to 310 and 312.** Taking a break after a failed first launch? Keep the account and service checks. Use just the cluster and service names for the scaling resource ID. Save and suspend scaling if configured, hold deployments and let any pipeline or stack operation finish. If the first deployment has stalled with no rollback, record the revision and cause. Skip the initial stability wait but save the positive desired count. Set it to zero. Check desired, running and pending counts are all zero and the targets have drained, even if the service never stabilized. When you return, fix the cause and restore that count, forcing a new deployment if ECS stopped trying. Check the revision, targets and both endpoints before restoring the original scaling flags and triggers. Retiring the service for good? You don't need a positive count or a healthy deployment to do that.
+- **Chapter 9, p. 184, and Appendix A, p. 297.** For a restricted HTTPS replacement, have the service wait for both the listener and the rule that forwards to the target group. See the [updated switching guide](CodeByChapters/Chapter9/switching-environments.md). The stock HTTP template already forwards by default.
+- **Chapter 2, p. 40, and Appendix B, p. 317.** The driver interprets the time in the app's time zone. Find your row by its value. Removing the stopped PostgreSQL 16 container can leave its anonymous volume behind. Verify the mounts first and use `docker rm -v CONTAINER_ID` only if you're ready to erase both.
+- **Chapter 5, pp. 93 to 95.** Choose Aurora Standard to match the example rates in Appendix B. The Chapter 11 simulator is in the IAM console under Policy simulator. For Chapter 13, run the two dependency checks on p. 262 right after the install on p. 252. The bare Node command on p. 255 shows what the start script will run.
 
 ## v2026.12.21.2
 
