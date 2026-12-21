@@ -1,0 +1,146 @@
+# Switching to the Appendix A environment
+
+This is an advanced reference for readers who deliberately want to compare the Appendix A application with the manual application, run an isolated second copy, or migrate the manual application's data and route. It is not part of the Chapter 9 bucket exercise or the fresh Appendix A setup.
+
+Appendix A creates a separate stack with its own VPC and database. You can keep using the manual resources. If you switch, create the stack with `ServiceDesiredCount` set to `0`. Prepare its ALB before starting tasks or copying data. In your copy of the template, adapt `SimpleAWSNodejsAppLBSG` for the origin port and sources you need. Carry over any CloudFront prefix-list restriction and origin-header condition. Keep the default denial if you used one. If you use an origin header, keep the header name and value private.
+
+## Decide which path you are taking
+
+You can keep the manual application and continue with Chapter 10, run Appendix A as an isolated second environment, or deliberately migrate data and the client route. The Appendix A stack does not adopt the manual VPC, ECS service, load balancer, database, or rows. Treat the environments as separate until the checks below prove otherwise.
+
+The phases have these minimum gates:
+
+1. Prepare. Identify both environments, both databases, and the old route. Protect the replacement from ordinary writes.
+2. Freeze and copy. Confirm ordinary writes are stopped on all relevant paths. Preserve the schema, rows, and sequence state when moving data. Keep both databases private.
+3. Prove and switch. Show that a new marker is absent before the probe and appears only on the intended copy. Check actual client routing and keep normal writes blocked until the decision.
+4. Reopen or recover. Before new writes, restore routing if checks fail. After new writes, stop and reconcile data before sending traffic back. Remove temporary exceptions and retire only the intended copy.
+
+Read the whole runbook before beginning the switch. Keep both write gates through route verification and any rollback.
+
+## Prepare the replacement environment
+
+Before starting tasks, put a POST write gate on every replacement listener that can forward to the app. Match POST ahead of the forwarding rules and return HTTP 503 with content type `text/plain` and the fixed body `Writes paused during cutover`. Use that same status and body for all gates in this cutover. If you restrict CloudFront origin access, keep the prefix-list restriction in the security group and require the origin custom header on the normal forwarding rule. Keep a default denial for unmatched requests.
+
+For direct operator access, allow your `/32` on the listener port and add a forwarding rule matching that source, GET or HEAD, and only the paths you need. To test the origin-header denial, temporarily remove the read-only listener rule and send GET without the origin header. Expect the default denial. Restore the read-only rule and wait for healthy targets before checking that reads work. Remove the temporary network and listener access when direct checks are done. Chapter 6's `Check the application directly through the ALB` reference gives the reusable read-only check and its HTTP and HTTPS command forms. The cutover write-gate and probe rules below remain specific to this switch.
+
+How will we know we're reading from the new database if we just copied all the rows from the old one? Give this switch values of its own. Run these commands in a local Bash terminal and leave it open. Use the first value for the direct check and the second only if you do the optional CloudFront write.
+
+```bash
+MARKER="cutover-$(openssl rand -hex 12)"
+SECOND_MARKER="viewer-$(openssl rand -hex 12)"
+printf '%s\n' "$MARKER" "$SECOND_MARKER"
+```
+
+Check GET `/data` on the old app before draining it. Neither value should be there. If either is, generate new values and check again. These are disposable row values. Keep them separate from the private header used to authorize the test.
+
+If CloudFront uses an HTTP origin, keep port 80 forwarding to the app. For an HTTPS origin, set up the HTTPS listener and a certificate for the separate origin hostname, as in Chapter 8. Keep the viewer hostname separate. If your public domain points straight at the ALB, set up HTTPS for that domain and carry over any HTTP-to-HTTPS redirect you already use.
+
+## Freeze normal writes
+
+Plan a maintenance window and pause normal writers. Put the same fixed POST gate ahead of the forwarding rules on each old listener that can forward to the app. Try POST `/data` through the old public route, any old direct forwarding paths you use, and the replacement listener from the approved operator IP. Expect HTTP 503 and the exact maintenance body each time. An empty target group can also return 503, so check the body. Keep the replacement GET/HEAD rule in place.
+
+Let in-flight writes finish before the final copy. If you need to drain the old service, record its desired count and scaling settings, suspend scaling, set its desired count to `0`, and wait for its targets to finish draining and its tasks to stop. Keep both gates through route verification and any rollback.
+
+## Copy the data, if you need it
+
+If you want to keep the old data, both databases stay private. Both VPCs use `10.0.0.0/16`, so they cannot be peered. Set up a temporary client in each VPC as in Chapter 5. Allow each client's security group to reach only its own database on TCP 5432. Use PostgreSQL 16 on both clusters and both clients for this exercise. If you use a different major, match all four versions or test a supported cross-major migration separately.
+
+For the commands below, set `PGHOST`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and `PGSSLROOTCERT` on each host for its own writer endpoint, admin login, and verified TLS settings.
+
+In the replacement database, use the Chapter 5 CREATE TABLE statement to create the empty `public.data` table, including `created_at` and its `SERIAL` id. Do this before starting the replacement tasks if you have not started them yet. If the Appendix A app already created an empty table, add `created_at` with `TIMESTAMP DEFAULT CURRENT_TIMESTAMP` before importing. If the table contains data you want to keep, stop here and plan how to merge it.
+
+On the old client, run:
+
+```bash
+umask 077
+pg_dump -W --data-only --table=public.data \
+  --table=public.data_id_seq --file=data.sql
+```
+
+Use SCP over the Chapter 5 SSH connections to copy `data.sql` to your own machine and then to the replacement client. Keep the local copy in a directory only you can access, and keep each host's SSH rule limited to your IP. On the replacement client, run:
+
+```bash
+psql -X -W --single-transaction -v ON_ERROR_STOP=1 -f data.sql
+```
+
+The dump preserves the original IDs, timestamps, and sequence value. Compare the row counts and spot-check records before you start sending test writes. When you have verified the import, delete the dump from both clients and your machine, remove the temporary database access rules, and terminate the clients if you created them for the copy.
+
+## Start and prove the replacement
+
+When the ALB is ready and any data copy is complete, update the stack with the `ImageTag` you pushed and `ServiceDesiredCount` set to `2`. Confirm that the origin restrictions and POST gate are still in place. Once both targets are healthy, test `/health` and GET `/data` from the approved operator `/32` using the read-only rule. For the stock HTTP listener, use the new ALB's DNS name. For HTTPS, use the listener certificate hostname for `HOST` and the new ALB's DNS name for `NEW-ALB-DNS`.
+
+```bash
+curl --connect-to HOST:443:NEW-ALB-DNS:443 https://HOST/health
+```
+
+Check that neither marker appears in the replacement's GET `/data` response. Send an ordinary POST `/data` from the same path and confirm HTTP 503 with the maintenance body before adding an exception. In the terminal where you set `MARKER` and `SECOND_MARKER`, generate a separate probe value.
+
+```bash
+PROBE="$(openssl rand -hex 16)"
+printf '%s\n' "$PROBE"
+```
+
+On the replacement listener, add a temporary rule ahead of the write gate. Match the operator `/32`, POST, the exact `/data` path, and the `X-Operator-Probe` header with the value you just printed. Set the action to forward to the replacement target group. Send the first marker once and expect HTTP 201. Use just one of the two commands below. For HTTPS, keep the same `HOST` and `NEW-ALB-DNS` values.
+
+For HTTPS:
+
+```bash
+curl -i --connect-to HOST:443:NEW-ALB-DNS:443 \
+  -H "X-Operator-Probe: ${PROBE}" \
+  -H "Content-Type: application/json" \
+  -d "{\"value\":\"${MARKER}\"}" \
+  https://HOST/data
+```
+
+For the stock Appendix A HTTP listener:
+
+```bash
+curl -i http://NEW-ALB-DNS/data \
+  -H "X-Operator-Probe: ${PROBE}" \
+  -H "Content-Type: application/json" \
+  -d "{\"value\":\"${MARKER}\"}"
+```
+
+Remove the temporary POST rule immediately, even if the request fails. Repeat the POST from the same IP, once with the probe header and once without it. Both requests should return HTTP 503 with the maintenance body. Then use the read-only rule to GET `/data` directly from the replacement. Look for the exact value you printed for `MARKER`. Stop if you cannot find it.
+
+## Switch the client route
+
+Record the old route before changing it. For CloudFront, keep the stock Appendix A origin IPv4 only and leave viewer aliases pointing at the distribution. If you need a new origin hostname, publish and verify its A alias and matching ALB certificate first. Set up the new origin with the correct protocol, port, and any custom origin header, and verify the prefix-list rule on that port.
+
+Then point every relevant cache behavior at it and wait for the distribution to deploy. If you keep the existing separate origin hostname, move its A alias at cutover. For a domain that points straight at the ALB, move its A alias too. Repoint an existing AAAA alias only if the replacement supports IPv6. Otherwise, remove it. Wait for changed DNS answers to expire from caches. If clients use the ALB's AWS hostname directly, change their base URL to the new one. If you carried over an HTTP redirect, check that the public HTTP URL returns the expected HTTPS Location.
+
+Check `/health` through the route your clients use, whether that is CloudFront or the direct ALB route. Then send an uncached GET `/data` through that same route. It has to return the exact `MARKER` value you just found on the replacement. A 200 with only the old rows does not tell us that the switch worked. While both gates are active, send an ordinary POST `/data` through that route and confirm HTTP 503 with the maintenance body.
+
+If a check fails, keep writes closed and compare the direct and client-path results. For CloudFront, check the behavior that matches `/data`, whether it caches responses, the origin hostname, DNS, certificate, security-group rule, and origin header.
+
+## Optional CloudFront write probe
+
+You can send a second marker through CloudFront if the viewer and origin connections both use HTTPS and the origin uses the private header. Find the first behavior that matches `/data`, normally the uncached `/data*` behavior, and note its origin request policy or whether it is unset. Create a fresh `X-Operator-Probe` value. Create a temporary origin request policy that preserves the existing forwarded fields and adds that viewer header. Attach it to the behavior you just checked and wait until the distribution is deployed. Keep the configured origin custom header separate.
+
+Add a temporary ALB rule ahead of the write gate that matches POST, the exact `/data` path, the new probe value, and the private origin header. Set its action to forward to the replacement target group. Confirm that an ordinary POST still gets the maintenance response. Send one POST `/data` to the CloudFront viewer URL using normal DNS, the new probe header, and the same JSON body as before, substituting `SECOND_MARKER` for `MARKER`. Expect HTTP 201 and find that exact second value with an uncached GET `/data` through CloudFront and a direct read from the replacement.
+
+Remove the temporary ALB rule as soon as the check is done, even if it fails. Restore the prior origin request policy or clear it if it was unset. Wait for CloudFront to deploy again, then confirm that POST gets the maintenance response with and without the probe header.
+
+If you need to verify the old gate after traffic has moved, use the old listener's approved direct path. If access is restricted, temporarily allow your `/32` on that listener port. For HTTPS, use the earlier `curl --connect-to` form with the old certificate hostname and the old ALB DNS name. Send POST `/data` and check the maintenance response. The gate responds before the forwarding rules, so this check needs no POST exception. Remove the temporary ingress when you are done.
+
+## If verification fails while writes are paused
+
+If a check fails before you reopen writes, verify that both gates return the maintenance response on their approved paths. Restore the old service and route if needed. Wait for CloudFront deployment or cached DNS answers to settle and verify `/health` and GET `/data` through the old client route. Remove temporary probe rules and restore any changed CloudFront policy. Then remove the old gate and resume old writes. The markers are disposable test data.
+
+## If verification fails after reopening writes
+
+If a check fails after you reopen writes, pause normal writers and put both POST gates back in place before changing a route. Verify the maintenance response on both write paths. Before you reconcile data, record the replacement service's desired count and scaling settings. Suspend scaling, let in-flight requests finish, set the desired count to `0`, and wait until no replacement tasks are running and no targets are still draining.
+
+Reconcile the normal rows accepted since you reopened writes into the old database. If IDs conflict, stop and merge deliberately. Verify row counts, records, and the sequence. If reconciliation cannot be verified, leave the route on the replacement and keep both gates active. Restore the replacement's desired count and scaling settings, wait for healthy targets, and verify `/health` and uncached GET `/data` on the client route. Remove temporary operator access and keep writes paused while you resolve the data.
+
+If reconciliation succeeds, restore the old service's desired count and scaling settings and wait for healthy targets. Restore the old route and wait for CloudFront deployment or cached DNS answers to settle. Verify `/health` and GET `/data` through the old client route. Remove temporary operator and probe access, then remove the old gate and resume writes there. Keep the replacement gated.
+
+## Accept the new route
+
+If the replacement checks pass, explicitly commit to the new route before removing its POST gate. Send one normal disposable POST through the actual client path and GET it back. If that fails after reopening, use the rollback steps above. Keep the old gate for clients with stale DNS. Remove temporary operator access, then recheck the origin prefix-list and header restrictions. Keep the old database until you have verified the switch and the data. Use Appendix B only for resources you are retiring.
+
+Continue with Chapter 10 using the environment you chose.
+
+## Compatibility reference for an older or modified app
+
+The Chapter 13 sample includes the matching dependency tree. Keep `package.json` and `package-lock.json` together. For an older app or a different collector, follow the [Chapter 13 dependency and rollout reference](../Chapter13/dependencies.md). Check the startup query there if you're using the restricted login from Chapter 5.

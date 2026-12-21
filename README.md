@@ -2,12 +2,12 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.20`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20) with the corrected manuscript. It uses Node.js 26 LTS and follows the dedicated-VPC walkthrough. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.20.1`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.20.1) with the corrected manuscript. The walkthrough uses Node.js 26 LTS and follows the dedicated-VPC walkthrough. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.20
+git checkout v2026.12.20.1
 ```
 
 ## Examples and chapter progression
@@ -21,13 +21,14 @@ The chapter folders capture different stages of the walkthrough. A local-only li
 | `CodeByChapters/Chapter3/` | AWS CLI installation commands and the EC2 User Data script. |
 | `CodeByChapters/Chapter4/` | Dockerfile, build-context exclusions, and both Compose examples for the working app. |
 | `CodeByChapters/Chapter5/` and `CodeByChapters/Chapter6/` | App snapshots that use the database, TLS, and secret settings from the book. Chapter 6 also has the ECS Exec task-role policy. |
-| `CodeByChapters/Chapter9/` | CloudFormation S3 creation and versioning examples. |
+| [Chapter 8](CodeByChapters/Chapter8/) | Optional single-file CloudFront invalidation and origin choices. |
+| [Chapter 9](CodeByChapters/Chapter9/) | S3 stack examples and an optional [guide to switching environments](CodeByChapters/Chapter9/switching-environments.md). |
 | `CodeByChapters/Chapter11/` | Teaching examples for the task execution role, including an intentionally insecure policy and its scoped replacement. |
 | `CodeByChapters/Chapter12/` | CodeBuild policy and buildspec to use with the account, Region, repository, connection, artifact bucket and secrets configured in the book. |
-| `CodeByChapters/Chapter13/` | Runnable tracing and custom-metrics app used by Appendix A, with a non-root image, its own dependency lockfile, and the ADOT collector configuration. |
+| `CodeByChapters/Chapter13/` | Runnable tracing and custom-metrics app used by Appendix A, with a non-root image, its own dependency lockfile, and the ADOT collector configuration. See the [dependency and rollout reference](CodeByChapters/Chapter13/dependencies.md). |
 | `codeSamples/complete-cloudformation-template.yaml` | Appendix A's infrastructure template, bootstrap commands and outputs. |
 
-The chapter snapshots are snippets, not separate npm projects. The baseline and Chapter 13 folders contain complete npm projects. When committing a rebuilt Chapter 13 sample, commit its application, tracing and metrics sources, Dockerfile, package manifests and lockfile, and test scripts together. Follow the book's incremental edits when building the main walkthrough yourself.
+The chapter folders include snippets, standalone references and configuration files. The baseline and Chapter 13 folders contain complete npm projects. When committing a rebuilt Chapter 13 sample, commit its application, tracing and metrics sources, Dockerfile, package manifests and lockfile, and test scripts together. Follow the book's incremental edits when building the main walkthrough yourself.
 
 Chapter 2 is the starting point for the Chapter 5 deployment path and keeps the initial pool code unchanged. The runnable container baseline already includes the listener we add in Chapter 5. If you're using that baseline, keep the listener you have. The pool discards the broken connection and the app logs the error code. A failed startup check in Chapter 13 can still stop the app.
 
@@ -52,9 +53,15 @@ For the local Docker examples, use a current Docker Engine, version 28.0.0 or la
 
 The checked-in deployment Dockerfiles set `NODE_ENV=production` after installing dependencies. Keep this setting for the manual Chapter 4 image and the Chapter 13 image used by Appendix A: malformed JSON receives HTTP 400 without Express internals in the response, while valid requests keep their existing behavior.
 
-In Chapter 2, the app runs on your computer, so it connects through a PostgreSQL host port. In Chapter 4, the app and database share a Docker network. Leave the PostgreSQL port unpublished there; the app still uses port 5432 inside the network, and you can run `psql` with `docker compose exec`. Copy the baseline Compose file to your app directory as `docker-compose.yml`. To follow the environment-file variant, copy `docker-compose.env.yml` in its place and use `.env.example` to create a local `.env`.
+In Chapter 2, the app runs on your computer, so it connects through a PostgreSQL host port. In Chapter 4, the app and database share a Docker network. Leave the PostgreSQL port unpublished there; the app still uses port 5432 inside the network, and you can run `psql` with `docker compose -p simpleawsbook exec`. Copy the baseline Compose file to your app directory as `docker-compose.yml`. To follow the environment-file variant, copy `docker-compose.env.yml` in its place and use `.env.example` to create a local `.env`.
 
 Both Compose files are complete documents. If you replace only the app service in an existing file, copy from the indented `app:` line through its `restart` line and keep the existing `postgres` and `volumes` sections. Do not paste another top-level `services:` key into that file.
+
+### Using the same containers throughout Chapter 4
+
+Run `docker ps -a --filter label=com.docker.compose.project=simpleawsbook`, `docker volume ls --filter name=simpleawsbook` and `docker image ls simpleawsnodejsapp` before building. Check that any matches are yours. If the name is taken, use an unused project name consistently and change the Compose image name too if it conflicts. From the application directory with the chosen Compose file, use `docker compose -p simpleawsbook up -d --build`. Follow Chapter 4 to check PostgreSQL readiness, create the table and write a row. Wait for `GET /health` to return 200 after replacing the app.
+
+Use `docker compose -p simpleawsbook down` to stop and remove the project's containers and network. The named volume retains your rows. Use `--volumes` only when you're done with those rows. The database from Chapter 2 is separate.
 
 ## Local checks
 
@@ -77,6 +84,8 @@ npm test
 ```
 
 Chapter 13 checks how the app handles an idle database disconnect, what it sends to CloudWatch and whether it keeps running when a metric fails to publish. These checks do not provision AWS or replace the deployment, database, notification, recovery and tracing checks in the book.
+
+In Chapter 12, replace the success line in the existing `/health` handler with `res.set('X-Book-Release', 'pipeline-test').sendStatus(200);` for the deployment exercise. Check the header with `curl -i`. The smoke tests still expect 200 and the body `OK`. Keep the Docker Hub read-only token valid for builds through Chapter 13, then revoke the dedicated token during cleanup.
 
 ## Building Chapter 13 for Aurora
 
@@ -140,4 +149,4 @@ For Appendix A, create the stack with `ServiceDesiredCount=0` and a required `Al
 
 ## Errata and edition notes
 
-Use this repository's Issues tab for corrections and errata. Release `v2026.12.20` adds the deployment pool error listener and focused regression check, keeps the Chapter 2 baseline for comparison, documents the custom metric and image digest differences, and retains the existing build tag schemes. It also includes the earlier downloadable walkthrough examples, serialized first-start database initialization, scoped CodeBuild access to the exact Docker Hub secret, ECS service-linked scaling role, required client CIDR for initial ALB ingress, and safe malformed-JSON responses in deployment images.
+Use this repository's Issues tab for corrections and errata. Release `v2026.12.20.1` uses the built-in Node account and direct startup in Chapter 4 and adds the Chapter 8, 9 and 13 references above. The previous release added the deployment pool error listener and focused regression check, kept the Chapter 2 baseline for comparison, documented the custom metric and image digest differences, and retained the existing build tag schemes. It also includes the earlier downloadable walkthrough examples, serialized first-start database initialization, scoped CodeBuild access to the exact Docker Hub secret, ECS service-linked scaling role, required client CIDR for initial ALB ingress, and safe malformed-JSON responses in deployment images.

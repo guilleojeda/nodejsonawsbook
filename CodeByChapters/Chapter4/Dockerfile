@@ -1,7 +1,7 @@
 # Use the official Node.js image as the base image
 FROM node:26-bookworm-slim
 
-# Create app directory and set ownership
+# Create the app directory
 WORKDIR /app
 
 # Copy package.json and package-lock.json
@@ -10,12 +10,10 @@ COPY package*.json ./
 # Install dependencies
 RUN npm ci && npm cache clean --force
 
-# Create the non-root user before copying app source
-RUN useradd -m nodeuser
-
-COPY --chown=nodeuser:nodeuser . .
-# Switch to the non-root user for runtime
-USER nodeuser
+# Copy app source with ownership for the built-in non-root account
+COPY --chown=node:node . .
+# Switch to the built-in non-root account for runtime
+USER node
 
 # Do not expose internal parser details in production responses.
 ENV NODE_ENV=production
@@ -31,5 +29,5 @@ HEALTHCHECK --interval=30s --timeout=3s \
         res.statusCode === 200 ? 0 : 1)) \
     .on('error', () => process.exit(1))"
 
-# Start the app
-CMD [ "npm", "start" ]
+# Start the app as a direct Node process
+CMD [ "node", "app.js" ]
