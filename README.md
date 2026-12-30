@@ -2,12 +2,12 @@
 
 Companion code for **Building Highly Available Applications on AWS: From a Single Server to a Scalable and Observable Cloud Architecture**.
 
-Use release [`v2026.12.21.4`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.4) with the matching December 21 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
+Use release [`v2026.12.30`](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.30) with the matching December 30 edition. We'll use Node.js 26 LTS and a dedicated VPC. Earlier tags are available for readers using earlier copies of the book.
 
 ```bash
 git clone https://github.com/guilleojeda/nodejsonawsbook.git
 cd nodejsonawsbook
-git checkout v2026.12.21.4
+git checkout v2026.12.30
 ```
 
 Check the [corrections for your edition](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) before you start. That page stays current even after you download the code.

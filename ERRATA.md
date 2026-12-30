@@ -2,9 +2,19 @@
 
 Look for the release tag on the copyright page. Use the page numbers printed in the book. If you've downloaded a ZIP, [open this page online](https://github.com/guilleojeda/nodejsonawsbook/blob/main/ERRATA.md) for the latest corrections.
 
+## v2026.12.30
+
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.30). To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+
 ## v2026.12.21.4
 
-[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.4). This edition includes the corrections below. To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+[Download the matching files](https://github.com/guilleojeda/nodejsonawsbook/releases/tag/v2026.12.21.4). If you have this edition, the December 30 revision clarifies these steps. To [report a problem](https://github.com/guilleojeda/nodejsonawsbook/issues), include the chapter, step and release tag. Leave out credentials and private data.
+
+- **Appendix A, p. 276 and step 6.** The manual service and the stack can share a task definition family. Check the revision each service uses. If you're just comparing, the stack's load balancer and database are separate from Chapter 6. Set `APP_URL` back to the Chapter 6 load balancer before returning to the main exercise.
+- **Appendix A, `ImageTag`.** Leave `bootstrap` in place when creating the stack with zero tasks. Before starting tasks, use the full tag printed by `PushDockerImageCommands`, including the timestamp. For a later CodeBuild release, use the tag that build pushed.
+
+- **Appendix B, pausing ECS.** When you resume, the live desired, running and pending counts should all be zero. Check them in the ECS console. The first CLI query in this edition only shows the desired count. Keep the positive number you saved in `desired-count-before.txt`. Don't overwrite it with the live count.
+- **Appendix D, trouble connecting to Aurora.** If the database is missing, check the writer endpoint and `DB_NAME` first. The manual example uses `SimpleAWSDB` and the template uses `SimpleAWS`. Only check the table setup once you've connected to the right database.
 
 ## v2026.12.21.3
 

@@ -29,8 +29,10 @@ Parameters:
     MaxValue: 10
   ImageTag:
     Description: >-
-      Image tag to deploy. Use the bootstrap tag from the
-      output commands or the commit SHA from CodeBuild.
+      Leave bootstrap in place for stack creation with zero tasks.
+      Before starting tasks, set ImageTag to the full tag printed by
+      PushDockerImageCommands, including the timestamp. For a later
+      CodeBuild release, use the tag that build pushed.
     Type: String
     Default: bootstrap
   AllowedClientCidr:
